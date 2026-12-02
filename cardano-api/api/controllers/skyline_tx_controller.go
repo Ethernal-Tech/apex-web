@@ -255,8 +255,8 @@ func (c *SkylineTxControllerImpl) validateAndFillOutCreateBridgingTxRequest(
 	}
 
 	if solanaSrcConfig != nil {
-		if err := solanawallet.ValidateAddress(requestBody.SenderAddr, false); err != nil {
-			return fmt.Errorf("invalid sender address: %w", err)
+		if !common.IsValidSolanaReceiverAddress(requestBody.SenderAddr) {
+			return fmt.Errorf("invalid sender address: %s", requestBody.SenderAddr)
 		}
 	}
 
@@ -424,8 +424,7 @@ func (c *SkylineTxControllerImpl) validateAndFillOutCreateBridgingTxRequest(
 					receiver, minColCoinsAllowedToBridge.Uint64())
 			}
 		} else {
-			err := solanawallet.ValidateAddress(receiver.Addr, false)
-			if err != nil {
+			if !common.IsValidSolanaReceiverAddress(receiver.Addr) {
 				return fmt.Errorf("found an invalid receiver addr in request body. receiver: %v", receiver)
 			}
 
