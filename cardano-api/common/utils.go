@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/Ethernal-Tech/cardano-infrastructure/indexer"
+	solanawallet "github.com/Ethernal-Tech/solana-infrastructure/wallet"
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/sethvargo/go-retry"
 )
@@ -79,6 +80,13 @@ func IsValidNetworkAddress(input string) bool {
 	_, err = net.LookupHost(host)
 
 	return err == nil
+}
+
+// IsValidSolanaReceiverAddress reports whether addr can receive a bridged payout on Solana.
+// Off-curve addresses (PDAs) are rejected: the relayer refuses to build a batch for them,
+// so accepting one would leave a signed batch that can never land.
+func IsValidSolanaReceiverAddress(addr string) bool {
+	return solanawallet.ValidateAddress(addr, false) == nil
 }
 
 func HexToAddress(s string) common.Address {
