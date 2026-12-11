@@ -1,5 +1,6 @@
 import { resolveAssetIconUrl } from "@/lib/assetIcons";
 import type { SettingsResponse } from "@/lib/api/settings";
+import { hasCurrencyToken } from "@/lib/tempo";
 import { ChainApexBridgeEnum, ChainEnum } from "@/swagger/apexBridgeApiService";
 
 export type ChainCategory = "apex" | "utxo" | "evm" | "svm";
@@ -57,6 +58,17 @@ export function isCardanoChain(chain: string): boolean {
 
 export function isSolanaChain(chain: string): boolean {
   return chain === ChainEnum.Solana;
+}
+
+/**
+ * Decimals of a chain's currency and bridged amounts: 6 on Cardano chains and
+ * on chains whose currency is a stablecoin token (Tempo), 9 on Solana, 18 on
+ * other EVM chains. The one place that knows them.
+ */
+export function currencyDecimals(chain: string): number {
+  if (isCardanoChain(chain) || hasCurrencyToken(chain)) return 6;
+  if (isSolanaChain(chain)) return 9;
+  return 18;
 }
 
 /** Input hint for a destination address on this chain. */

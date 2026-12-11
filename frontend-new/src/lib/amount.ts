@@ -1,5 +1,10 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { isCardanoChain, isEvmChain, isSolanaChain } from "@/lib/chains";
+import {
+  currencyDecimals,
+  isCardanoChain,
+  isEvmChain,
+  isSolanaChain,
+} from "@/lib/chains";
 import type { ChainEnum } from "@/swagger/apexBridgeApiService";
 import Web3 from "web3";
 import type { Numbers } from "web3-types";
@@ -19,6 +24,14 @@ function toWei(
   return Web3.utils.toWei(number as any, unit as any);
 }
 
+const WEI_DECIMALS = 18;
+
+/** Decimals of a chain the app bridges on, undefined for any other chain. */
+const bridgeChainDecimals = (chain: string): number | undefined =>
+  isEvmChain(chain) || isCardanoChain(chain) || isSolanaChain(chain)
+    ? currencyDecimals(chain)
+    : undefined;
+
 /** Raw smallest-unit amount → human-readable display value. */
 export function convertDfmToDisplay(
   dfm: string | number | undefined,
@@ -27,36 +40,19 @@ export function convertDfmToDisplay(
   if (dfm === undefined || dfm === "") return "0";
   const raw = typeof dfm === "number" ? BigInt(dfm).toString(10) : dfm;
 
-  if (isEvmChain(chain)) return fromWei(raw, "ether");
-  if (isCardanoChain(chain)) return fromWei(raw, "lovelace");
-  if (isSolanaChain(chain)) return fromWei(raw, 9);
-  return raw;
+  const decimals = bridgeChainDecimals(chain);
+  return decimals === undefined ? raw : fromWei(raw, decimals);
 }
 
 export const convertUtxoDfmToApex = (dfm: string | number): string =>
   fromWei(dfm, "lovelace");
 
-const convertApexToUtxoDfm = (apex: string | number): string =>
-  toWei(apex, "lovelace");
-
 export const convertEvmDfmToApex = (dfm: string | number): string =>
   fromWei(dfm, "ether");
-
-const convertApexToEvmDfm = (apex: string | number): string =>
-  toWei(apex, "ether");
-
-export const convertSolanaDfmToApex = (dfm: string | number): string =>
-  fromWei(dfm, 9);
-
-export const convertApexToSolanaDfm = (apex: string | number): string =>
-  toWei(apex, 9);
 
 export const convertWeiToDfm = (wei: Numbers): string => fromWei(wei, 12);
 
 export const convertDfmToWei = (dfm: Numbers): string => toWei(dfm, 12);
-
-export const convertWeiToLamports = (wei: bigint | Numbers): string =>
-  fromWei(wei, 9);
 
 export const convertLamportsToWei = (lamports: bigint | Numbers): string =>
   toWei(lamports, 9);
@@ -64,13 +60,17 @@ export const convertLamportsToWei = (lamports: bigint | Numbers): string =>
 export const convertLamportsToDfm = (lamports: bigint | Numbers): string =>
   fromWei(lamports, 3);
 
-export const convertWeiToDfmByChain = (
-  wei: Numbers,
-  chain: ChainEnum | string,
-) => {
-  if (isCardanoChain(chain)) return convertWeiToDfm(wei);
-  if (isSolanaChain(chain)) return convertWeiToLamports(wei);
-  return wei;
+/**
+ * Internal 18-decimal amount → the chain's own units. Rounds down unless
+ * `roundUp`, which a minimum needs so it never falls below itself.
+ */
+export const convertInternalToChainUnits = (
+  amount: bigint,
+  chain: string,
+  roundUp = false,
+): bigint => {
+  const divisor = BigInt(10) ** BigInt(WEI_DECIMALS - currencyDecimals(chain));
+  return roundUp ? (amount + divisor - BigInt(1)) / divisor : amount / divisor;
 };
 
 export const convertDfmToApex = (
@@ -79,10 +79,8 @@ export const convertDfmToApex = (
 ) => {
   if (typeof dfm === "number") dfm = BigInt(dfm).toString(10);
 
-  if (isEvmChain(network)) return convertEvmDfmToApex(dfm);
-  if (isCardanoChain(network)) return convertUtxoDfmToApex(dfm);
-  if (isSolanaChain(network)) return convertSolanaDfmToApex(dfm);
-  return dfm;
+  const decimals = bridgeChainDecimals(network);
+  return decimals === undefined ? dfm : fromWei(dfm, decimals);
 };
 
 export const convertApexToDfm = (
@@ -91,10 +89,8 @@ export const convertApexToDfm = (
 ) => {
   if (typeof apex === "number") apex = apex.toString();
 
-  if (isEvmChain(network)) return convertApexToEvmDfm(apex);
-  if (isCardanoChain(network)) return convertApexToUtxoDfm(apex);
-  if (isSolanaChain(network)) return convertApexToSolanaDfm(apex);
-  return apex;
+  const decimals = bridgeChainDecimals(network);
+  return decimals === undefined ? apex : toWei(apex, decimals);
 };
 
 export const convertApexToWei = (apex: string | number): string => {

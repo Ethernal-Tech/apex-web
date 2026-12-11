@@ -1,4 +1,8 @@
-import { convertLamportsToDfm, convertWeiToDfm, minBigInt } from "@/lib/amount";
+import {
+  convertInternalToChainUnits,
+  convertLamportsToDfm,
+  minBigInt,
+} from "@/lib/amount";
 import { BridgingModeEnum } from "@/lib/bridging/mode";
 import { isEvmChain, isSolanaChain } from "@/lib/chains";
 import appSettings from "@/settings/appSettings";
@@ -20,9 +24,8 @@ function convertMaxAllowedToChainUnits(
   chain: string,
 ): bigint {
   if (BigInt(maxAllowed || "0") === BigInt(0)) return BigInt(0);
-  if (isEvmChain(chain)) return BigInt(maxAllowed);
   if (isSolanaChain(chain)) return BigInt(convertLamportsToDfm(maxAllowed));
-  return BigInt(convertWeiToDfm(maxAllowed));
+  return convertInternalToChainUnits(BigInt(maxAllowed), chain);
 }
 
 export function calculateMaxAmountToken(

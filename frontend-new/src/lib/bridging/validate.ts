@@ -1,7 +1,12 @@
 import { isAddress } from "web3-validator";
 import { isValidSolanaOnCurveAddress } from "@/lib/wallet/solanaAddress";
 import { BridgingModeEnum, getBridgingMode } from "@/lib/bridging/mode";
-import { isCardanoChain, isEvmChain, isSolanaChain } from "@/lib/chains";
+import {
+  currencyDecimals,
+  isCardanoChain,
+  isEvmChain,
+  isSolanaChain,
+} from "@/lib/chains";
 import {
   BridgingSettingsTokenPairDto,
   ChainEnum,
@@ -14,7 +19,7 @@ import {
   convertWeiToDfm,
   convertEvmDfmToApex,
   convertUtxoDfmToApex,
-  convertWeiToDfmByChain,
+  convertInternalToChainUnits,
   convertDfmToApex,
   convertLamportsToWei,
 } from "@/lib/amount";
@@ -115,6 +120,8 @@ export function validateDestinationAddress(
   }
 }
 
+// Reactor bridges only Cardano chains and Nexus, so its EVM branch can assume
+// 18 decimals.
 function reactorAmountValidation(
   srcChain: ChainEnum,
   amount: bigint,
@@ -217,11 +224,16 @@ function skylineAmountValidation(
       settings.bridgingSettings.minColCoinsAllowedToBridge[dstChain] || "0",
     );
 
-    const minValueSrc = isEvmChain(srcChain)
+    // minimums are in each chain's units; 18-decimal EVM ones already match
+    // the internal unit, the 6-decimal ones (Cardano, Tempo) are scaled up
+    const isInternalUnit = (chain: string) =>
+      isEvmChain(chain) && currencyDecimals(chain) === 18;
+
+    const minValueSrc = isInternalUnit(srcChain)
       ? minColCoinsAllowedSrc
       : BigInt(convertDfmToWei(minColCoinsAllowedSrc));
 
-    const minValueDst = isEvmChain(dstChain)
+    const minValueDst = isInternalUnit(dstChain)
       ? minColCoinsAllowedDest
       : BigInt(convertDfmToWei(minColCoinsAllowedDest));
 
@@ -258,13 +270,18 @@ function skylineAmountValidation(
   // }
 
   // returns wei for evm chains
-  const minValueWei = BigInt(convertWeiToDfmByChain(minValue || "0", srcChain));
+  const minValueWei = convertInternalToChainUnits(
+    BigInt(minValue || "0"),
+    srcChain,
+    true,
+  );
   if (amount < minValueWei) {
     return `Amount too low. The minimum amount is ${convertDfmToApex(minValueWei.toString(10), srcChain)} ${tokenInfo.label}`;
   }
 
-  const maxAllowedToBridgeDfm = BigInt(
-    convertWeiToDfmByChain(maxAllowed || "0", srcChain), // returns wei for evm chains
+  const maxAllowedToBridgeDfm = convertInternalToChainUnits(
+    BigInt(maxAllowed || "0"),
+    srcChain,
   );
   if (maxAllowedToBridgeDfm > 0 && amount > maxAllowedToBridgeDfm) {
     return `Amount more than maximum allowed: ${convertDfmToApex(maxAllowedToBridgeDfm.toString(10), srcChain)} ${tokenInfo.label}`;

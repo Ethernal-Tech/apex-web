@@ -13,6 +13,7 @@ import {
 } from "@/lib/bridging/mode";
 import {
   estimateEthTxFee,
+  estimateTempoWalletFee,
   getLayerZeroTransferResponse,
 } from "@/lib/bridging/submitTx";
 import { validateSubmitTxInputs } from "@/lib/bridging/validate";
@@ -237,7 +238,16 @@ async function estimateEvmFees(
   const { bridgingTx, approvalTxs } = feeResponse;
   let userWalletFeeDfm: string;
 
-  if (approvalTxs.length > 0) {
+  if (hasCurrencyToken(srcChain)) {
+    // approvals + the bridging tx + a possible fee token setup, paid in the
+    // fee token and counted against the stablecoin balance
+    userWalletFeeDfm = (
+      await estimateTempoWalletFee(
+        toChainEnum(srcChain),
+        approvalTxs.length + 2,
+      )
+    ).toString(10);
+  } else if (approvalTxs.length > 0) {
     // The bridging tx cannot be estimated before its approvals are mined, so
     // its fee is a fixed estimate added to the approvals' fees.
     let approvalTxFee = BigInt(0);

@@ -44,6 +44,7 @@ type TxDetailsOptions = {
   gasLimitPercMult: bigint;
   fixedGasLimit: bigint | undefined;
   minTipCap: bigint;
+  maxTipCap: bigint | undefined;
 };
 
 const TX_SUCCESS = BigInt(1);
@@ -68,6 +69,7 @@ const defaultTxDetailsOptions: TxDetailsOptions = {
   gasLimitPercMult: BigInt(180),
   fixedGasLimit: undefined,
   minTipCap: BigInt(2000000000), // 2 gwei
+  maxTipCap: undefined,
 };
 
 const chainTxDetailsOverrides: Partial<
@@ -75,6 +77,12 @@ const chainTxDetailsOverrides: Partial<
 > = {
   [ChainEnum.Polygon]: {
     minTipCap: BigInt(25000000000), // 25 gwei
+  },
+  // Tempo's node suggests a 1 wei tip; its fee history has outlier rewards
+  // about 30x the base fee, which would make users overpay.
+  [ChainEnum.Tempo]: {
+    minTipCap: BigInt(1),
+    maxTipCap: BigInt(1),
   },
 };
 
@@ -125,9 +133,9 @@ const submitEvmTxAndWaitForReceipt = async (
  * fallback token can pay, the user first sets the bridge currency token as
  * the preference (that transaction is itself paid in the currency token).
  */
-// An account's first transaction costs about 271k gas on Tempo, more than any
-// later approval; enough to tell whether the fee token can pay at all.
-const TEMPO_FEE_CHECK_GAS = BigInt(300_000);
+// An account's first transaction costs about 271k gas on Tempo, more than an
+// approval or a withdraw; used per transaction where Tempo cannot estimate.
+const TEMPO_TX_GAS = BigInt(300_000);
 
 const ensureTempoFeeToken = async (
   user: string,
@@ -139,11 +147,11 @@ const ensureTempoFeeToken = async (
   // Tempo rejects eth_estimateGas when no fee token can pay, so the check
   // runs before any estimate, with a fixed gas limit and the current max fee.
   const { maxFeePerGas } = await populateLondonTxDetails(
-    { ...firstTx, gas: TEMPO_FEE_CHECK_GAS },
+    { ...firstTx, gas: TEMPO_TX_GAS },
     txOpts,
   );
   const requiredFee = tempoRequiredFee(
-    TEMPO_FEE_CHECK_GAS,
+    TEMPO_TX_GAS,
     BigInt(maxFeePerGas as any),
   );
 
@@ -381,7 +389,12 @@ export const signAndSubmitEthTx = async (
     txHash: receipt.transactionHash.toString(),
     senderAddress: values.senderAddress,
     receiverAddress: values.destinationAddress,
-    amount: BigInt(createResponse.bridgingTx.ethTx.value || "0"),
+    amount: hasCurrencyToken(originChain)
+      ? // no native coin: the Gateway pulls the fees and currency instead of a value
+        BigInt(createResponse.bridgingTx.bridgingFee || "0") +
+        BigInt(createResponse.bridgingTx.operationFee || "0") +
+        (tokenAmount > BigInt(0) ? BigInt(0) : BigInt(values.amount))
+      : BigInt(createResponse.bridgingTx.ethTx.value || "0"),
     nativeTokenAmount: tokenAmount,
     tokenID: tokenAmount > BigInt(0) ? createResponse.bridgingTx.tokenID : 0,
     isLayerZero: false,
@@ -638,6 +651,9 @@ const populateLondonTxDetails = async (
   if (tipCap < opts.minTipCap) {
     tipCap = opts.minTipCap;
   }
+  if (opts.maxTipCap !== undefined && tipCap > opts.maxTipCap) {
+    tipCap = opts.maxTipCap;
+  }
 
   console.log(
     "fee history for calculating tx fee has been retrieved",
@@ -651,6 +667,25 @@ const populateLondonTxDetails = async (
   tx.maxFeePerGas = (baseFee * opts.feePercMult) / BigInt(100) + tipCap;
 
   return tx;
+};
+
+/**
+ * Upper bound of the network fee for `txCount` Tempo transactions, in the
+ * fee token's 6-decimal units. Tempo rejects eth_estimateGas while no fee
+ * token can pay, so this uses a fixed gas limit per transaction.
+ */
+export const estimateTempoWalletFee = async (
+  chain: ChainEnum,
+  txCount: number,
+): Promise<bigint> => {
+  const { maxFeePerGas } = await populateLondonTxDetails(
+    {},
+    getTxDetailsOptions(chain),
+  );
+  return tempoRequiredFee(
+    TEMPO_TX_GAS * BigInt(txCount),
+    BigInt(maxFeePerGas as any),
+  );
 };
 
 export const estimateEthTxFee = async (
