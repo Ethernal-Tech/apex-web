@@ -101,6 +101,71 @@ func TestEvmLogSubscriber_Withdraw(t *testing.T) {
 	require.Equal(t, "530", page.Txs[1].Value)
 }
 
+func TestEvmLogSubscriber_Withdraw_SixDecimalChain(t *testing.T) {
+	events, err := getEvmEvents()
+	require.NoError(t, err)
+
+	sender := goEthCommon.HexToAddress("0x1111111111111111111111111111111111111111")
+	gateway := ethgo.HexToAddress("0x2222222222222222222222222222222222222222")
+	token := ethgo.HexToAddress("0x3333333333333333333333333333333333333333")
+	feeManager := ethgo.HexToAddress("0xfeEC000000000000000000000000000000000000")
+	transferID := ethgo.Hash(goEthCommon.HexToHash(
+		"0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef"))
+
+	withdrawData, err := events.abi.Events["Withdraw"].Inputs.Pack(
+		uint8(13), sender,
+		[]testReceiver{{Receiver: "addr_test1receiver", Amount: big.NewInt(1_500_000), TokenId: 1}},
+		big.NewInt(300_000), big.NewInt(70_000), big.NewInt(1_870_000))
+	require.NoError(t, err)
+
+	transferData := make([]byte, 32)
+	big.NewInt(1_870_000).FillBytes(transferData)
+
+	store := newTestStore(t)
+	subscriber := &evmLogSubscriber{
+		config: &core.EvmIndexerConfig{
+			ChainID: "tempo", GatewayAddress: gateway.String(), TTLBlockNumberInc: 50,
+		},
+		events:      events,
+		chainIDs:    ChainIDConverter{13: "tempo"},
+		txsStore:    store,
+		gatewayAddr: gateway,
+		logger:      hclog.NewNullLogger(),
+	}
+
+	txHash := ethgo.Hash{0xaa}
+	logs := []*ethgo.Log{
+		// fee payment in the same tx, emitted by the token and not by the gateway
+		{
+			Address: token,
+			Topics: []ethgo.Hash{
+				transferID, ethgo.BytesToHash(sender.Bytes()), ethgo.BytesToHash(feeManager.Bytes()),
+			},
+			Data: transferData, BlockNumber: 100, BlockHash: ethgo.Hash{1}, TransactionHash: txHash,
+		},
+		{
+			Address: gateway, Topics: []ethgo.Hash{events.withdrawID}, Data: withdrawData,
+			BlockNumber: 100, BlockHash: ethgo.Hash{1}, TransactionHash: txHash,
+		},
+	}
+
+	for _, log := range logs {
+		require.NoError(t, subscriber.AddLog(nil, log))
+	}
+
+	page, err := store.GetBridgingTxs(0, 10)
+	require.NoError(t, err)
+	require.Len(t, page.Txs, 1)
+
+	tx := page.Txs[0]
+	require.Equal(t, "tempo", tx.OriginChainID)
+	require.Equal(t, "tempo", tx.DestinationChainID)
+	require.Equal(t, []BridgingTxReceiver{{Address: "addr_test1receiver", Amount: "1500000", TokenID: 1}}, tx.Receivers)
+	require.Equal(t, "300000", tx.BridgingFee)
+	require.Equal(t, "70000", tx.OperationFee)
+	require.Equal(t, "1870000", tx.Value)
+}
+
 type testEventTrackerStore struct {
 	lastProcessed uint64
 }

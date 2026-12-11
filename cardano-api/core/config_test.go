@@ -1,9 +1,11 @@
 package core
 
 import (
+	"math/big"
 	"sync"
 	"testing"
 
+	"github.com/Ethernal-Tech/cardano-api/common"
 	"github.com/stretchr/testify/require"
 )
 
@@ -78,4 +80,31 @@ func TestToSendTxChainConfigs_ReleasesLocksOnError(t *testing.T) {
 	_, err := appConfig.ToSendTxChainConfigs()
 	require.ErrorContains(t, err, "run mode not supported")
 	requireChainLocksFree(t, appConfig)
+}
+
+func TestEthChainConfig_ToSendTxChainConfig_FeeDecimals(t *testing.T) {
+	appConfig := &AppConfig{
+		RunMode: common.SkylineMode,
+		SkylineBridgingSettings: SkylineBridgingSettings{
+			MinChainFeeForBridging: map[string]*big.Int{
+				// tempo settings are already in 6 decimals, nexus in 18
+				common.ChainIDStrTempo: big.NewInt(1_500_000),
+				testNexusChainID:       big.NewInt(1_500_000_000_000_000_001),
+			},
+		},
+	}
+
+	tests := []struct {
+		chainID  string
+		expected uint64
+	}{
+		{common.ChainIDStrTempo, 1_500_000},
+		{testNexusChainID, 1_500_001},
+	}
+
+	for _, tt := range tests {
+		cfg, err := (EthChainConfig{ChainID: tt.chainID}).ToSendTxChainConfig(appConfig)
+		require.NoError(t, err, tt.chainID)
+		require.Equal(t, tt.expected, cfg.DefaultMinFeeForBridging, tt.chainID)
+	}
 }

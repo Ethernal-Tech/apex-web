@@ -84,6 +84,7 @@ type skylineGenerateConfigsParams struct {
 	arbitrumIsEnabled bool
 	scrollIsEnabled   bool
 	unichainIsEnabled bool
+	tempoIsEnabled    bool
 
 	solanaIsEnabled bool
 
@@ -438,6 +439,12 @@ func (p *skylineGenerateConfigsParams) setFlags(cmd *cobra.Command) {
 		false,
 		unichainIsEnabledFlagDesc,
 	)
+	cmd.Flags().BoolVar(
+		&p.tempoIsEnabled,
+		tempoIsEnabledFlag,
+		false,
+		tempoIsEnabledFlagDesc,
+	)
 
 	cmd.Flags().BoolVar(
 		&p.solanaIsEnabled,
@@ -596,6 +603,9 @@ func (p *skylineGenerateConfigsParams) Execute(
 			},
 			common.ChainIDStrUnichain: {
 				IsEnabled: p.unichainIsEnabled,
+			},
+			common.ChainIDStrTempo: {
+				IsEnabled: p.tempoIsEnabled,
 			},
 		},
 		SolanaChains: map[string]*core.SolanaChainConfig{

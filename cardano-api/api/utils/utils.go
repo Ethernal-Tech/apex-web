@@ -191,15 +191,17 @@ const (
 )
 
 func tokenRepresentationForChainID(chainID string) (tokenRepresentation, error) {
-	switch {
-	case common.IsCardanoChainID(chainID):
+	if !common.IsCardanoChainID(chainID) && !common.IsEvmChainID(chainID) && !common.IsSolanaChainID(chainID) {
+		return 0, fmt.Errorf("unknown chain id: %q", chainID)
+	}
+
+	switch common.ChainDecimals(chainID) {
+	case common.DfmDecimals:
 		return tokenRepDfm, nil
-	case common.IsEvmChainID(chainID):
-		return tokenRepWei, nil
-	case common.IsSolanaChainID(chainID):
+	case common.SolanaDecimals:
 		return tokenRepLamports, nil
 	default:
-		return 0, fmt.Errorf("unknown chain id: %q", chainID)
+		return tokenRepWei, nil
 	}
 }
 

@@ -46,6 +46,7 @@ const (
 	arbitrumIsEnabledFlag = "arbitrum-is-enabled"
 	scrollIsEnabledFlag   = "scroll-is-enabled"
 	unichainIsEnabledFlag = "unichain-is-enabled"
+	tempoIsEnabledFlag    = "tempo-is-enabled"
 
 	solanaIsEnabledFlag = "solana-is-enabled"
 
@@ -94,6 +95,7 @@ const (
 	arbitrumIsEnabledFlagDesc = "chain enable flag for arbitrum"
 	scrollIsEnabledFlagDesc   = "chain enable flag for scroll"
 	unichainIsEnabledFlagDesc = "chain enable flag for unichain"
+	tempoIsEnabledFlagDesc    = "chain enable flag for tempo"
 
 	solanaIsEnabledFlagDesc = "chain enable flag for solana"
 

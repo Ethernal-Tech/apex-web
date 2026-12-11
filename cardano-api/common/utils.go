@@ -274,6 +274,25 @@ func WeiToLamports(wei *big.Int) *big.Int {
 	return lamports
 }
 
+// ChainAmountToDfmCeil converts an amount in a chain's own units (decimals) to dfm (6 decimals),
+// rounding up. The input is not modified.
+func ChainAmountToDfmCeil(amount *big.Int, decimals uint8) *big.Int {
+	if decimals <= DfmDecimals {
+		return new(big.Int).Mul(amount, decimalsFactor(DfmDecimals-decimals))
+	}
+
+	quo, mod := new(big.Int).QuoRem(amount, decimalsFactor(decimals-DfmDecimals), new(big.Int))
+	if mod.Sign() != 0 {
+		quo.Add(quo, big.NewInt(1))
+	}
+
+	return quo
+}
+
+func decimalsFactor(exp uint8) *big.Int {
+	return new(big.Int).Exp(big.NewInt(10), big.NewInt(int64(exp)), nil)
+}
+
 func executeHTTPCall[TResponse any](req *http.Request, apiKey string) (t TResponse, err error) {
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("X-API-KEY", apiKey)

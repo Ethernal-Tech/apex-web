@@ -580,7 +580,7 @@ func (config EthChainConfig) ToSendTxChainConfig(
 	}
 
 	return sendtx.ChainConfig{
-		DefaultMinFeeForBridging: common.WeiToDfmCeil(feeValue).Uint64(),
+		DefaultMinFeeForBridging: common.ChainAmountToDfmCeil(feeValue, common.ChainDecimals(config.ChainID)).Uint64(),
 	}, nil
 }
 
