@@ -284,11 +284,13 @@ Optional fields (omit to use API-calculated defaults):
 **EVM response** (`POST /transaction/createEth`):
 ```json
 {
-  "approvalTx": {
-    "from": "0xSender",
-    "to":   "0xTokenContract",
-    "data": "0x095ea7b3..."
-  },
+  "approvalTxs": [
+    {
+      "from": "0xSender",
+      "to":   "0xTokenContract",
+      "data": "0x095ea7b3..."
+    }
+  ],
   "bridgingTx": {
     "ethTx": {
       "from":  "0xSender",
@@ -315,8 +317,8 @@ Optional fields (omit to use API-calculated defaults):
 
 Always compute and show the total cost to the user before they sign.
 
-- If `approvalTx` is **non-null**: the user must sign and submit it first (ERC-20 allowance), wait for confirmation, then sign and submit `bridgingTx.ethTx`. This applies to ERC-20 tokens. The `approvalTx.to` field is the token contract; the spender encoded in `approvalTx.data` is the bridge gateway contract. Users can independently verify this spender address against `GET /settings/getBridgingAddresses?chainId=<originChain>`.
-- If `approvalTx` is **null or absent entirely**: only `bridgingTx.ethTx` needs to be signed. Treat a missing `approvalTx` key the same as `null`. This is the case for native tokens and some ERC-20 tokens (e.g. xADA on Nexus).
+- `approvalTxs` is always an array, possibly empty. Each entry is an ERC-20 allowance: the user signs and submits them one at a time, **in array order**, waiting for each confirmation, then signs and submits `bridgingTx.ethTx`. Each entry's `to` is a token contract; the spender encoded in its `data` is a bridge contract. Users can independently verify the spender against `GET /settings/getBridgingAddresses?chainId=<originChain>`.
+- If `approvalTxs` is **empty**: only `bridgingTx.ethTx` needs to be signed. This is the case for native tokens and some ERC-20 tokens (e.g. xADA on Nexus).
 
 **LayerZero response** (`POST /transaction/layerZeroTransfer`):
 
@@ -512,6 +514,7 @@ Use these to construct transaction links when reporting results to the user.
 | `arbitrum`  | `https://arbiscan.io`                                | `https://arbiscan.io/tx/<txHash>`                  |
 | `scroll`    | `https://scrollscan.com`                             | `https://scrollscan.com/tx/<txHash>`               |
 | `unichain`  | `https://unichain.blockscout.com`                    | `https://unichain.blockscout.com/tx/<txHash>`      |
+| `tempo`     | `https://explore.tempo.xyz`                          | `https://explore.tempo.xyz/tx/<txHash>`            |
 
 **Rules:**
 - UTXO chains (`prime`, `vector`, `cardano`): append `/transactions/<txHash>`
@@ -730,7 +733,7 @@ Agent collects (if not provided):
        POST /transaction/createEth
    Body (createCardano/createEth): { senderAddress, originChain, destinationChain,
            destinationAddress, amount (in smallest unit), tokenID }
-   Extract: txRaw / bridgingTx / populatedTransaction, approvalTx (createEth only)
+   Extract: txRaw / bridgingTx / populatedTransaction, approvalTxs (createEth only)
 
 ──── Phase 2: User signs ───────────────────────────────────────────
 
@@ -738,9 +741,9 @@ Agent collects (if not provided):
      - Use the structured preview block (token, amount, source,
        destination, fees, total cost)
      - If fee > 10% of amount, add warning line
-     - If approvalTx non-null: sign + submit approvalTx first,
-       wait for confirmation, THEN sign bridgingTx
-     - If approvalTx null: sign the single transaction
+     - If approvalTxs is non-empty: sign + submit each approval in order,
+       wait for each confirmation, THEN sign bridgingTx
+     - If approvalTxs is empty: sign the single transaction
      - Always use RAW_TX JS format:
          RAW_TX = { from, to, value, data };
    Ask user for: signedTxRaw only
@@ -784,7 +787,7 @@ Agent collects (if not provided):
 3. **Always fetch bridging addresses from the API.** Never hardcode them.
 4. **Validate the amount** against `minValueToBridge` / `maxAmountAllowedToBridge` before calling the build endpoint. Both values are in the token's smallest unit (wei for EVM, lovelace for UTXO).
 5. **Source chain type and route selects the endpoint.** `cardano`, `prime`, `vector` → `createCardano`; LayerZero routes (`originChain` or `destinationChain` is `base` or `bsc`) → `layerZeroTransfer`; all other EVM chains → `createEth`.
-6. **Handle the two-tx EVM case.** If `approvalTx` is non-null, the user must submit it first and confirm before the bridge tx. If null, it is a native token — one transaction only.
+6. **Handle the EVM approvals.** If `approvalTxs` is non-empty, the user submits each approval in order and confirms it before the bridge tx. If it is empty, only the bridge tx is needed.
 7. **Convert amounts correctly.** EVM = wei (10^18 per token for 18-decimal), Cardano/UTXO = Lovelace (10^6 per token).
 8. **For EVM source chains: broadcast on behalf of the user.** Once `signedTxRaw` is received, submit it via `eth_sendRawTransaction` using the known RPC, wait for the receipt, then look up the indexed bridge transaction via `byTxHash` and poll it to completion — no further input needed from the user.
 9. **For UTXO source chains: submit if a known Ogmios URL is available.** If the chain is listed in the Ogmios table, submit the signed transaction via `submitTransaction` and extract `txHash` from the response. If the chain is not listed, ask the user to provide the Ogmios URL before proceeding.

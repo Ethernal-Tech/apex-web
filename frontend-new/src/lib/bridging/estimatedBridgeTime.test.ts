@@ -89,3 +89,19 @@ describe("getEstimatedBridgeTime", () => {
     ).toBe(getLayerZeroEstimatedBridgeTime());
   });
 });
+
+describe("getApexEstimatedBridgeTime", () => {
+  // Tempo and Nexus confirm in 1 minute each, plus 1-3 minutes of processing
+  // and the network margin (2 on testnet, 3 on mainnet)
+  it.each([
+    [false, "3-7 minutes"],
+    [true, "3-8 minutes"],
+  ])("estimates Tempo in both directions (mainnet: %s)", (isMainnet, time) => {
+    expect(
+      getApexEstimatedBridgeTime(ChainEnum.Tempo, ChainEnum.Nexus, isMainnet),
+    ).toBe(time);
+    expect(
+      getApexEstimatedBridgeTime(ChainEnum.Nexus, ChainEnum.Tempo, isMainnet),
+    ).toBe(time);
+  });
+});

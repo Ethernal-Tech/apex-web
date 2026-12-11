@@ -40,7 +40,10 @@ These are the chain IDs the API recognises. A chain being listed here does **not
 | `unichain`  | EVM     | Unichain Sepolia                   |
 | `sei`       | EVM     | Sei testnet                        |
 | `katana`    | EVM     | Katana Bokuto                      |
+| `tempo`     | EVM     | Tempo Moderato testnet             |
 | `solana`    | SVM     | Solana devnet                      |
+
+> **Note:** `tempo` is an EVM chain (EVM chain ID `42431`) with **no native coin**. Its currency is a 6-decimal TIP-20 stablecoin whose address is `currencyTokens.tempo` in `GET /settings`, and network fees are paid in a USD stablecoin, not in a native coin. See "Tempo specifics" under the EVM response.
 
 > **Note:** `prime` and `vector` are Apex Fusion chains that use Cardano-style UTXO addresses (e.g. `addr_test1...`) and lovelace denomination — treat them as UTXO chains, not EVM. Use `POST /transaction/createCardano` for them.
 
@@ -57,6 +60,7 @@ Use these to broadcast signed transactions and poll for receipts without asking 
 | Chain ID   | RPC URL                                        | EVM Chain ID |
 |------------|------------------------------------------------|--------------|
 | `nexus`    | `https://rpc.nexus.testnet.apexfusion.org`     | `9070`       |
+| `tempo`    | `https://rpc.moderato.tempo.xyz`               | `42431`      |
 
 For EVM chains not listed here, ask the user to provide an RPC URL before proceeding. If the EVM chain ID is not listed above, fetch it via `eth_chainId` before presenting `RAW_TX` to the user — signing scripts require it to protect against replay attacks.
 
@@ -112,6 +116,7 @@ Use these to construct transaction links when reporting results to the user.
 | `katana`    | `https://bokuto.katanascan.com`                            | `https://bokuto.katanascan.com/tx/<txHash>`                               |
 | `sei`       | `https://testnet.seiscan.io`                               | `https://testnet.seiscan.io/tx/<txHash>`                                  |
 | `unichain`  | `https://unichain-sepolia.blockscout.com`                  | `https://unichain-sepolia.blockscout.com/tx/<txHash>`                     |
+| `tempo`     | `https://explore.testnet.tempo.xyz`                        | `https://explore.testnet.tempo.xyz/tx/<txHash>`                           |
 | `solana`    | `https://explorer.solana.com`                              | `https://explorer.solana.com/tx/<txHash>?cluster=devnet`                   |
 
 **Rules:**
@@ -370,12 +375,14 @@ Optional fields (omit to use API-calculated defaults):
 
 ```json
 {
-  "approvalTx": {
-    "from":  "0xSender",
-    "to":    "0xTokenContract",
-    "value": "0x0",
-    "data":  "0x095ea7b3..."
-  },
+  "approvalTxs": [
+    {
+      "from":  "0xSender",
+      "to":    "0xTokenContract",
+      "value": "0x0",
+      "data":  "0x095ea7b3..."
+    }
+  ],
   "bridgingTx": {
     "ethTx": {
       "from":  "0xSender",
@@ -407,8 +414,14 @@ Optional fields (omit to use API-calculated defaults):
 - **Native currency bridging:** recover the bridged amount for display as `value − bridgingFee − operationFee`.
 - On top of this, the user pays the network (gas) fee for each transaction — see Phase 2.
 
-- If `approvalTx` is **non-null**: the user must sign and submit it first (ERC-20 allowance), wait for confirmation, then sign and submit `bridgingTx.ethTx`. The `approvalTx.to` field is the token contract; the spender encoded in `approvalTx.data` is the bridge gateway contract. Users can independently verify this spender address against `GET /settings/getBridgingAddresses?chainId=<originChain>`.
-- If `approvalTx` is **null or absent entirely**: only `bridgingTx.ethTx` needs to be signed. Treat a missing `approvalTx` key the same as `null`. `approvalTx` only tells you whether an approval is needed — it does **not** tell you the token type. Native currency never needs one, and some ERC-20 tokens (e.g. xADA on Nexus) don't either. Determine the token type from `chainSpecific`.
+- `approvalTxs` is always an array, possibly empty. Each entry is an ERC-20 allowance: the user signs and submits them one at a time, **in array order**, the agent waits for each confirmation, and only then the user signs `bridgingTx.ethTx`. Each entry's `to` is a token contract; the spender encoded in its `data` is a bridge contract. Users can independently verify the spender against `GET /settings/getBridgingAddresses?chainId=<originChain>`.
+- If `approvalTxs` is **empty**: only `bridgingTx.ethTx` needs to be signed. `approvalTxs` only tells you which approvals are needed — it does **not** tell you the token type. Native currency never needs one, and some ERC-20 tokens (e.g. xADA on Nexus) don't either. Determine the token type from `chainSpecific`.
+
+**Tempo specifics** (`originChain` is `tempo`):
+- There is no native coin, so `bridgingTx.ethTx.value` is always `0x0`. The bridge contract pulls `bridgingFee + operationFee` (plus the amount when bridging the currency) from the currency token, so `approvalTxs` always starts with an approval of the currency token (`currencyTokens.tempo` in `GET /settings`). A wrapped token adds a second approval.
+- Amounts and fees are in **6 decimals** (1 USD = 1,000,000), including `minValueToBridge` and the fees in the build response.
+- Network fees are paid in a USD stablecoin chosen through the Tempo FeeManager, not in a native coin. When the sender holds no usable fee token, `eth_estimateGas` fails with `insufficient funds for gas * price + value`; tell the user to fund the address with a Tempo stablecoin.
+- A route that touches `tempo` can be paused by the bridge. `GET /settings/routeState` returns `{ "pausedChains": [...] }`; if `originChain` or `destinationChain` is listed, stop and tell the user that bridging is paused, and the build endpoint answers `400` in that case.
 
 **UTXO response** (`POST /transaction/createCardano`, for `cardano`, `prime` and `vector`):
 ```json
@@ -431,10 +444,6 @@ Optional fields (omit to use API-calculated defaults):
 **Solana response** (`POST /transaction/createSolana`):
 ```json
 {
-  "approvalTx": {
-    "txRaw":                "AQABBc0v...",
-    "lastValidBlockHeight": "298345120"
-  },
   "bridgingTx": {
     "solTx": {
       "txRaw":                "AQABBc0v...",
@@ -449,7 +458,7 @@ Optional fields (omit to use API-calculated defaults):
 ```
 
 - `bridgingTx.solTx.txRaw` is the **unsigned** transaction encoded as **base64** — not hex, unlike EVM and UTXO chains. Never present it as hex.
-- `approvalTx` has the same shape and appears only for SPL token bridges that need a token account or allowance set up first. If it is `null` or absent, only `bridgingTx.solTx` needs signing. When present, the user signs and submits it first, the agent waits for confirmation, then the user signs the bridging tx — the same one-at-a-time rule as the EVM two-tx flow.
+- There is no approval transaction for Solana: only `bridgingTx.solTx` needs signing.
 - **Native SOL vs SPL token:** `bridgingTx.tokenAmount` is `"0"` when bridging native SOL and non-zero when bridging an SPL token.
 - The bridged SOL amount (for native SOL), `bridgingFee` and `operationFee` all leave the wallet in lamports. For an SPL token, `tokenAmount` leaves the wallet in that token's units. The Solana network fee comes on top.
 
@@ -877,7 +886,7 @@ Agent collects (if not provided):
        POST /transaction/createEth
    Body: { senderAddress, originChain, destinationChain,
            destinationAddress, amount (in smallest unit), tokenID }
-   Extract: txRaw | bridgingTx, approvalTx (EVM/Solana), fees
+   Extract: txRaw | bridgingTx, approvalTxs (EVM), fees
    Re-check balance ≥ amount + fees + network fee; stop and report the shortfall otherwise
 
 ──── Phase 2: User signs ───────────────────────────────────────────
@@ -886,8 +895,8 @@ Agent collects (if not provided):
      - Fees and network fee in origin native currency; bridged token on its own line
      - Never add different currencies together
      - If fees > 10% of amount (same currency only), add warning line
-     - If approvalTx non-null: sign + submit approvalTx first,
-       wait for confirmation, THEN sign bridgingTx
+     - If approvalTxs is non-empty: sign + submit each approval in order,
+       wait for each confirmation, THEN sign bridgingTx
      - EVM:    RAW_TX = { from, to, value, data, gas, maxFeePerGas,
                           maxPriorityFeePerGas, nonce, chainId };
        UTXO:   unsigned txRaw hex (accept full tx or witness set)
@@ -934,8 +943,8 @@ Agent collects (if not provided):
 3. **Always fetch bridging addresses from the API.** Never hardcode them.
 4. **Validate the amount** against the selected mode's limits before calling the build endpoint: `minValueToBridge` / `maxAmountAllowedToBridge` for the native currency, `minColCoinsAllowedToBridge` / `maxTokenAmountAllowedToBridge` for other tokens. All values are in the smallest unit. Treat the build endpoint's `400` as the final word and show its reason.
 5. **Source chain type selects the endpoint.** `cardano`, `prime`, `vector` → `createCardano`; `solana` → `createSolana`; all EVM chains → `createEth`.
-6. **Handle the two-transaction case.** If `approvalTx` is non-null, the user must sign it, and the agent must confirm it on-chain, before the bridge tx. `approvalTx` only says whether an approval is needed — determine the token type from `chainSpecific`, not from `approvalTx`.
-7. **Convert amounts correctly.** Native currency: UTXO chains 6 decimals, EVM 18, SOL 9. A wrapped token keeps the decimals of the currency it wraps (e.g. cAP3X = 6). Use integer arithmetic only.
+6. **Handle the approvals.** If `approvalTxs` is non-empty, the user signs each approval in array order, and the agent confirms each one on-chain, before the bridge tx. `approvalTxs` only says which approvals are needed — determine the token type from `chainSpecific`, not from `approvalTxs`.
+7. **Convert amounts correctly.** Native currency: UTXO chains 6 decimals, EVM 18 (Tempo currency 6), SOL 9. A wrapped token keeps the decimals of the currency it wraps (e.g. cAP3X = 6). Use integer arithmetic only.
 8. **Check the balance before building and again before signing.** Use `GET /balance`. If the sender can't cover the amount + `bridgingFee` + `operationFee` + network fees, stop and report the shortfall per currency.
 9. **Broadcast on behalf of the user for every chain type.** EVM via `eth_sendRawTransaction`, UTXO via Ogmios `submitTransaction`, Solana via `sendTransaction`. Then confirm it and track the bridge to completion (Phase 4) — no further input needed from the user. If an RPC or Ogmios URL is not listed, ask the user for it before proceeding.
 10. **For UTXO signing: decode, don't guess.** Decode the returned CBOR. A 4-element array is a full transaction; a map is a witness set. For a witness set, merge its vkey witnesses into the original `txRaw`'s witness set, keep the original body bytes, and proceed without further prompting.

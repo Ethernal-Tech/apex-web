@@ -5,6 +5,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useBridgeFees } from "@/hooks/use-bridge-fees";
 import { useReactorValidatorStatus } from "@/hooks/use-reactor-validator-status";
+import { usePausedChains } from "@/hooks/use-paused-chains";
+import { findPausedChain } from "@/lib/api/routeState";
 import { useWalletBalances } from "@/hooks/use-wallet-balances";
 import { useWalletSession } from "@/lib/wallet/WalletSessionProvider";
 import { FooterSocials, FooterLegal } from "@/components/ui/footer-socials";
@@ -1109,6 +1111,7 @@ function TransferForm({
   };
 
   const reactorValidatorChangeInProgress = useReactorValidatorStatus();
+  const pausedChains = usePausedChains();
   const { data: tokenInfos } = useQuery(tokenInfosQueryOptions);
   // until loaded (or if unavailable) the estimate falls back to the static table
   const { data: bridgingDurations } = useQuery(bridgingDurationsQueryOptions);
@@ -1392,9 +1395,12 @@ function TransferForm({
     fees.bridgingMode === BridgingModeEnum.Skyline &&
     BigInt(fees.operationFeeDfm || "0") > BigInt(0);
 
+  // a paused gateway stops bridging to and from its chain
+  const pausedRouteChain = findPausedChain([source, destination], pausedChains);
   const isFeeInformation =
-    bridgingModeInfo.bridgingMode !== BridgingModeEnum.Reactor ||
-    !reactorValidatorChangeInProgress;
+    !pausedRouteChain &&
+    (bridgingModeInfo.bridgingMode !== BridgingModeEnum.Reactor ||
+      !reactorValidatorChangeInProgress);
   const reactorSubmitBlocked =
     bridgingModeInfo.bridgingMode === BridgingModeEnum.Reactor &&
     reactorValidatorChangeInProgress !== false;
@@ -1445,6 +1451,7 @@ function TransferForm({
     !overMaxAllowed &&
     !insufficientCurrency &&
     !reactorSubmitBlocked &&
+    !pausedRouteChain &&
     !feeBlocksSubmit;
 
   const feeErrorMessage =
@@ -1455,7 +1462,13 @@ function TransferForm({
   const navigate = useNavigate();
 
   const handleMoveFunds = async () => {
-    if (!canMoveFunds || !settings || !selectedToken || reactorSubmitBlocked) {
+    if (
+      !canMoveFunds ||
+      !settings ||
+      !selectedToken ||
+      reactorSubmitBlocked ||
+      pausedRouteChain
+    ) {
       return;
     }
     updateLoadingState({ content: "Preparing the transaction..." });
@@ -1829,9 +1842,19 @@ function TransferForm({
               </TooltipProvider>
             ) : (
               <div className="rounded-2xl border border-white/10 bg-white/[0.03] px-4 py-5 text-center text-sm font-semibold text-foreground">
-                Bridge validator set change in progress.
-                <br />
-                Bridging is not possible at the moment.
+                {pausedRouteChain ? (
+                  <>
+                    Bridging to and from {pausedRouteChain.label} is paused.
+                    <br />
+                    Bridging is not possible at the moment.
+                  </>
+                ) : (
+                  <>
+                    Bridge validator set change in progress.
+                    <br />
+                    Bridging is not possible at the moment.
+                  </>
+                )}
               </div>
             )}
           </div>

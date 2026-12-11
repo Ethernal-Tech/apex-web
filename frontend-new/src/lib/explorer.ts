@@ -24,6 +24,7 @@ const EXPLORER_URLS: {
     [ChainEnum.Arbitrum]: "https://arbiscan.io/",
     [ChainEnum.Scroll]: "https://scrollscan.com/",
     [ChainEnum.Unichain]: "https://unichain.blockscout.com/",
+    [ChainEnum.Tempo]: "https://explore.tempo.xyz",
     [ChainEnum.Solana]: "https://explorer.solana.com/",
   },
   testnet: {
@@ -38,6 +39,7 @@ const EXPLORER_URLS: {
     [ChainEnum.Arbitrum]: "https://sepolia.arbiscan.io/",
     [ChainEnum.Scroll]: "https://sepolia.scrollscan.com/",
     [ChainEnum.Unichain]: "https://unichain-sepolia.blockscout.com/",
+    [ChainEnum.Tempo]: "https://explore.testnet.tempo.xyz",
     [ChainEnum.Solana]: "https://explorer.solana.com",
   },
 };
@@ -80,6 +82,7 @@ export const getExplorerTxUrl = (
     case ChainEnum.Arbitrum:
     case ChainEnum.Scroll:
     case ChainEnum.Unichain:
+    case ChainEnum.Tempo:
     case ChainEnum.Nexus: {
       url = `${base}/tx/${txHash}`;
       break;

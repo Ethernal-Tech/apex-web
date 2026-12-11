@@ -71,6 +71,10 @@ const ADDRESS_EXPLORERS: Record<
     mainnet: "https://unichain.blockscout.com",
     testnet: "https://unichain-sepolia.blockscout.com",
   },
+  tempo: {
+    mainnet: "https://explore.tempo.xyz",
+    testnet: "https://explore.testnet.tempo.xyz",
+  },
 };
 
 /** One host serves every Solana cluster, so anything but mainnet says which. */
