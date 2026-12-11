@@ -24,6 +24,8 @@ const TESTNET_SCROLL_NETWORK_ID = BigInt(534351);
 const MAINNET_SCROLL_NETWORK_ID = BigInt(534352);
 const TESTNET_UNICHAIN_NETWORK_ID = BigInt(1301);
 const MAINNET_UNICHAIN_NETWORK_ID = BigInt(130);
+export const TESTNET_TEMPO_NETWORK_ID = BigInt(42431);
+export const MAINNET_TEMPO_NETWORK_ID = BigInt(4217);
 
 type ChainData = {
   mainnet: { networkID: number | bigint; network: ApexBridgeNetwork };
@@ -161,6 +163,16 @@ const CHAIN_DATA: Record<string, ChainData> = {
       network: ApexBridgeNetwork.TestnetUnichain,
     },
   },
+  tempo: {
+    mainnet: {
+      networkID: MAINNET_TEMPO_NETWORK_ID,
+      network: ApexBridgeNetwork.MainnetTempo,
+    },
+    testnet: {
+      networkID: TESTNET_TEMPO_NETWORK_ID,
+      network: ApexBridgeNetwork.TestnetTempo,
+    },
+  },
   solana: {
     mainnet: {
       networkID: SolanaNetworkType.MainNetNetwork,
@@ -191,6 +203,7 @@ const NETWORK_TO_CHAIN: {
     [ApexBridgeNetwork.MainnetArbitrum]: "arbitrum",
     [ApexBridgeNetwork.MainnetScroll]: "scroll",
     [ApexBridgeNetwork.MainnetUnichain]: "unichain",
+    [ApexBridgeNetwork.MainnetTempo]: "tempo",
     [ApexBridgeNetwork.MainnetSolana]: "solana",
   },
   testnet: {
@@ -207,6 +220,7 @@ const NETWORK_TO_CHAIN: {
     [ApexBridgeNetwork.TestnetArbitrum]: "arbitrum",
     [ApexBridgeNetwork.TestnetScroll]: "scroll",
     [ApexBridgeNetwork.TestnetUnichain]: "unichain",
+    [ApexBridgeNetwork.TestnetTempo]: "tempo",
     [ApexBridgeNetwork.TestnetSolana]: "solana",
   },
 };
@@ -263,6 +277,8 @@ export function fromEvmNetworkIdToNetwork(
       return ApexBridgeNetwork.MainnetScroll;
     if (networkId === MAINNET_UNICHAIN_NETWORK_ID)
       return ApexBridgeNetwork.MainnetUnichain;
+    if (networkId === MAINNET_TEMPO_NETWORK_ID)
+      return ApexBridgeNetwork.MainnetTempo;
   } else {
     if (networkId === TESTNET_NEXUS_NETWORK_ID)
       return ApexBridgeNetwork.TestnetNexus;
@@ -284,6 +300,8 @@ export function fromEvmNetworkIdToNetwork(
       return ApexBridgeNetwork.TestnetScroll;
     if (networkId === TESTNET_UNICHAIN_NETWORK_ID)
       return ApexBridgeNetwork.TestnetUnichain;
+    if (networkId === TESTNET_TEMPO_NETWORK_ID)
+      return ApexBridgeNetwork.TestnetTempo;
   }
   return undefined;
 }

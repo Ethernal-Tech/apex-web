@@ -42,7 +42,8 @@ export function isEvmChain(chain: string): boolean {
     chain === ChainEnum.Sei ||
     chain === ChainEnum.Arbitrum ||
     chain === ChainEnum.Scroll ||
-    chain === ChainEnum.Unichain
+    chain === ChainEnum.Unichain ||
+    chain === ChainEnum.Tempo
   );
 }
 

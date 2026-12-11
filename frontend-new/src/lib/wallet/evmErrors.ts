@@ -55,8 +55,52 @@ export function isDeterministicEvmError(err: unknown): boolean {
   return false;
 }
 
-/** User-facing reason why the network fee could not be estimated. */
-export function formatFeeEstimationError(err: unknown): string {
+// Tempo reports the fee token shortfall in its 6-decimal units (code -32003).
+const TEMPO_FEE_SHORTFALL_RE =
+  /insufficient funds for gas \* price \+ value: have (\d+) want (\d+)/i;
+
+const formatUsd = (feeTokenUnits: bigint): string => {
+  const fraction = (feeTokenUnits % 1_000_000n)
+    .toString()
+    .padStart(6, "0")
+    .replace(/0+$/, "");
+  return `$${feeTokenUnits / 1_000_000n}${fraction ? `.${fraction}` : ""}`;
+};
+
+/**
+ * Message for a Tempo transaction the node rejected because the account's fee
+ * token cannot pay the network fee, or undefined for any other error. Only
+ * meaningful when the source chain has no native coin (see hasCurrencyToken).
+ */
+export function formatTempoFeeTokenError(err: unknown): string | undefined {
+  const messages =
+    typeof err === "string"
+      ? [err]
+      : [...errorChain(err)]
+          .map((e) => e.message)
+          .filter((m): m is string => typeof m === "string");
+
+  for (const message of messages) {
+    const match = TEMPO_FEE_SHORTFALL_RE.exec(message);
+    if (match) {
+      return `No stablecoin to pay the network fee (need ≈ ${formatUsd(BigInt(match[2]))}).`;
+    }
+  }
+  return undefined;
+}
+
+/**
+ * User-facing reason why the network fee could not be estimated.
+ * `feeInStablecoin` is true on a chain that charges gas in a fee token (Tempo).
+ */
+export function formatFeeEstimationError(
+  err: unknown,
+  feeInStablecoin = false,
+): string {
+  const tempoMessage = feeInStablecoin
+    ? formatTempoFeeTokenError(err)
+    : undefined;
+  if (tempoMessage) return tempoMessage;
   if (isInsufficientFundsError(err)) {
     return "Insufficient balance to cover the amount and network fee.";
   }

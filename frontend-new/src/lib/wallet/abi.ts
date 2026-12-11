@@ -21,3 +21,21 @@ export const ERC20_MIN_ABI = [
     type: "function",
   },
 ] as const;
+
+/** Tempo FeeManager precompile: the account's fee token preference. */
+export const TEMPO_FEE_MANAGER_ABI = [
+  {
+    inputs: [{ internalType: "address", name: "user", type: "address" }],
+    name: "userTokens",
+    outputs: [{ internalType: "address", name: "", type: "address" }],
+    stateMutability: "view",
+    type: "function",
+  },
+  {
+    inputs: [{ internalType: "address", name: "token", type: "address" }],
+    name: "setUserToken",
+    outputs: [],
+    stateMutability: "nonpayable",
+    type: "function",
+  },
+] as const;

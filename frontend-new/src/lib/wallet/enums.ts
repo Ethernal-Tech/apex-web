@@ -12,6 +12,7 @@ export enum ApexBridgeNetwork {
   MainnetArbitrum = "MainnetArbitrum",
   MainnetScroll = "MainnetScroll",
   MainnetUnichain = "MainnetUnichain",
+  MainnetTempo = "MainnetTempo",
   MainnetSolana = "MainnetSolana",
   TestnetPrime = "TestnetPrime",
   TestnetVector = "TestnetVector",
@@ -26,6 +27,7 @@ export enum ApexBridgeNetwork {
   TestnetArbitrum = "TestnetArbitrum",
   TestnetScroll = "TestnetScroll",
   TestnetUnichain = "TestnetUnichain",
+  TestnetTempo = "TestnetTempo",
   TestnetSolana = "TestnetSolana",
 }
 

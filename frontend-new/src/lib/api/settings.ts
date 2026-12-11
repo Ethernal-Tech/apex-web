@@ -20,6 +20,8 @@ export interface ISettingsState {
   enabledChains: string[];
   directionConfig: { [key: string]: BridgingSettingsDirectionConfigDto };
   ecosystemTokens: BridgingSettingsEcosystemTokenDto[];
+  /** Gateway currency token per chain without a native coin (Tempo). */
+  currencyTokens: Record<string, string>;
   bridgingAddresses: string[];
   reactorValidatorStatus: boolean | undefined;
 }
@@ -58,6 +60,7 @@ export async function fetchSettings(): Promise<SettingsResponse> {
     enabledChains: payload.enabledChains ?? [],
     directionConfig: payload.directionConfig ?? {},
     ecosystemTokens: payload.ecosystemTokens ?? [],
+    currencyTokens: payload.currencyTokens ?? {},
     bridgingAddresses: [],
     reactorValidatorStatus: undefined,
   };

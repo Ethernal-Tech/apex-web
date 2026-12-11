@@ -2,6 +2,7 @@ import { fetchAddressBalance } from "@/lib/api/balance";
 import type { SettingsResponse } from "@/lib/api/settings";
 import { createUtxo, type SimpleUtxo } from "@/lib/cardano/utxoMinValue";
 import { isEvmChain, isSolanaChain } from "@/lib/chains";
+import { hasCurrencyToken } from "@/lib/tempo";
 import { getCurrencyID, getTokenConfig, LovelaceTokenName } from "@/lib/tokens";
 import cardanoWalletHandler from "@/lib/wallet/cardanoWallet";
 import { UtxoRetrieverEnum } from "@/lib/wallet/enums";
@@ -99,13 +100,25 @@ async function fetchEvmBalancesFromWallet(
   dirTokens: number[],
   currencyID: number | undefined,
 ): Promise<WalletBalances> {
-  const promises = dirTokens.map((tokenID) =>
-    tokenID === currencyID
-      ? evmWalletHandler.getBalance()
-      : evmWalletHandler.getERC20Balance(
-          getTokenConfig(settings, srcChain, tokenID)!.chainSpecific,
-        ),
-  );
+  // A chain without a native coin (Tempo) reports a meaningless native
+  // balance; its currency is the Gateway's ERC20 currency token.
+  const currencyToken = hasCurrencyToken(srcChain)
+    ? settings.currencyTokens[srcChain]
+    : undefined;
+  if (hasCurrencyToken(srcChain) && !currencyToken) {
+    throw new Error(`Currency token of ${srcChain} is unknown.`);
+  }
+
+  const promises = dirTokens.map((tokenID) => {
+    if (tokenID !== currencyID) {
+      return evmWalletHandler.getERC20Balance(
+        getTokenConfig(settings, srcChain, tokenID)!.chainSpecific,
+      );
+    }
+    return currencyToken
+      ? evmWalletHandler.getERC20Balance(currencyToken)
+      : evmWalletHandler.getBalance();
+  });
   const balances = await Promise.all(promises);
   const balancesMap: WalletBalances = {};
   for (let i = 0; i < dirTokens.length; ++i) {

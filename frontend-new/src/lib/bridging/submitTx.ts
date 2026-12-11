@@ -32,6 +32,12 @@ import {
 } from "@/lib/bridging/pendingTx";
 import solWalletHandler from "@/lib/wallet/solWallet";
 import { waitForSolanaConfirmation } from "@/lib/bridging/solanaConfirm";
+import { hasCurrencyToken, TEMPO_FEE_MANAGER_ADDRESS } from "@/lib/tempo";
+import { ERC20_MIN_ABI, TEMPO_FEE_MANAGER_ABI } from "@/lib/wallet/abi";
+import {
+  resolveTempoFeeToken,
+  tempoRequiredFee,
+} from "@/lib/wallet/tempoFeeToken";
 
 type TxDetailsOptions = {
   feePercMult: bigint;
@@ -113,6 +119,113 @@ const submitEvmTxAndWaitForReceipt = async (
   }
 };
 
+/**
+ * Makes sure Tempo can charge the network fee before the first transaction of
+ * a bridge request. When the account has no fee token preference and neither
+ * fallback token can pay, the user first sets the bridge currency token as
+ * the preference (that transaction is itself paid in the currency token).
+ */
+// An account's first transaction costs about 271k gas on Tempo, more than any
+// later approval; enough to tell whether the fee token can pay at all.
+const TEMPO_FEE_CHECK_GAS = BigInt(300_000);
+
+const ensureTempoFeeToken = async (
+  user: string,
+  currencyToken: string | undefined,
+  firstTx: Transaction,
+  txOpts: TxDetailsOptions,
+  updateLoadingState: (newState: UpdateSubmitLoadingState) => void,
+) => {
+  // Tempo rejects eth_estimateGas when no fee token can pay, so the check
+  // runs before any estimate, with a fixed gas limit and the current max fee.
+  const { maxFeePerGas } = await populateLondonTxDetails(
+    { ...firstTx, gas: TEMPO_FEE_CHECK_GAS },
+    txOpts,
+  );
+  const requiredFee = tempoRequiredFee(
+    TEMPO_FEE_CHECK_GAS,
+    BigInt(maxFeePerGas as any),
+  );
+
+  const result = await resolveTempoFeeToken(
+    {
+      userTokens: (account) =>
+        evmWalletHandler.callContract<string>(
+          TEMPO_FEE_MANAGER_ABI,
+          TEMPO_FEE_MANAGER_ADDRESS,
+          "userTokens",
+          [account],
+        ),
+      balanceOf: async (token, account) =>
+        BigInt(
+          await evmWalletHandler.callContract<bigint>(
+            ERC20_MIN_ABI,
+            token,
+            "balanceOf",
+            [account],
+          ),
+        ),
+    },
+    user,
+    requiredFee,
+  );
+
+  if (result.kind === "ok") return;
+
+  if (result.kind === "insufficient") {
+    captureAndThrowError(
+      `Your Tempo fee token ${result.token} cannot pay the network fee (need ≈ $${formatFeeTokenAmount(result.requiredFee)}). Top it up and try again.`,
+      "submitTx.ts",
+      "ensureTempoFeeToken",
+    );
+  }
+
+  if (!currencyToken) {
+    captureAndThrowError(
+      "No stablecoin to pay the network fee, and the bridge currency token is unknown.",
+      "submitTx.ts",
+      "ensureTempoFeeToken",
+    );
+  }
+
+  const setUserTokenTx = await populateTxDetailsWithRetry(
+    {
+      from: user,
+      to: TEMPO_FEE_MANAGER_ADDRESS,
+      value: "0",
+      data: evmWalletHandler.encodeCall(
+        TEMPO_FEE_MANAGER_ABI,
+        TEMPO_FEE_MANAGER_ADDRESS,
+        "setUserToken",
+        [currencyToken],
+      ),
+    },
+    TxTypeEnum.London,
+    txOpts,
+  );
+
+  updateLoadingState({
+    content: "Setting the bridge stablecoin as your Tempo network fee token...",
+  });
+
+  const receipt = await evmWalletHandler.submitTx(setUserTokenTx);
+  if (receipt.status !== TX_SUCCESS) {
+    captureAndThrowError(
+      "Setting the network fee token has failed. Please try again.",
+      "submitTx.ts",
+      "ensureTempoFeeToken",
+    );
+  }
+};
+
+const formatFeeTokenAmount = (units: bigint): string => {
+  const fraction = (units % 1_000_000n)
+    .toString()
+    .padStart(6, "0")
+    .replace(/0+$/, "");
+  return `${units / 1_000_000n}${fraction ? `.${fraction}` : ""}`;
+};
+
 export const signAndSubmitCardanoTx = async (
   values: CreateTransactionDto,
   createResponse: CreateCardanoTransactionResponseDto,
@@ -181,6 +294,8 @@ export const signAndSubmitEthTx = async (
   values: CreateTransactionDto,
   createResponse: CreateEthTransactionFullResponseDto,
   updateLoadingState: (newState: UpdateSubmitLoadingState) => void,
+  /** Gateway currency token of the origin chain, set for chains without a native coin. */
+  currencyToken?: string,
 ): Promise<PendingBridgeTx> => {
   if (!evmWalletHandler.checkWallet()) {
     captureAndThrowError(
@@ -193,8 +308,18 @@ export const signAndSubmitEthTx = async (
   const originChain = values.originChain as unknown as ChainEnum;
   const txOpts = getTxDetailsOptions(originChain);
 
-  const { approvalTx } = createResponse;
-  if (approvalTx) {
+  const { approvalTxs } = createResponse;
+  if (hasCurrencyToken(originChain)) {
+    await ensureTempoFeeToken(
+      values.senderAddress,
+      currencyToken,
+      approvalTxs[0] ?? createResponse.bridgingTx.ethTx,
+      txOpts,
+      updateLoadingState,
+    );
+  }
+
+  for (const [i, approvalTx] of approvalTxs.entries()) {
     console.log("processing eth approval tx...");
     const tx: Transaction = await populateTxDetailsWithRetry(
       approvalTx,
@@ -203,7 +328,10 @@ export const signAndSubmitEthTx = async (
     );
 
     updateLoadingState({
-      content: "Signing and submitting the approval transaction...",
+      content:
+        approvalTxs.length > 1
+          ? `Signing and submitting approval transaction ${i + 1} of ${approvalTxs.length}...`
+          : "Signing and submitting the approval transaction...",
     });
 
     console.log("submitting eth approval tx...", tx);

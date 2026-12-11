@@ -19,6 +19,8 @@ import { validateSubmitTxInputs } from "@/lib/bridging/validate";
 import { isCardanoChain, isEvmChain, isSolanaChain } from "@/lib/chains";
 import { ErrorResponse, tryCatchJsonByAction } from "@/lib/fetchUtils";
 import { formatUserError } from "@/lib/formatUserError";
+import { hasCurrencyToken } from "@/lib/tempo";
+import { formatTempoFeeTokenError } from "@/lib/wallet/evmErrors";
 import cardanoWalletHandler from "@/lib/wallet/cardanoWallet";
 import { captureAndThrowError, captureException } from "@/lib/wallet/errors";
 import solWalletHandler from "@/lib/wallet/solWallet";
@@ -294,6 +296,7 @@ export async function submitBridgeTransfer(
           created.createTxDto,
           created.createResponse,
           updateLoadingState,
+          settings.currencyTokens[srcChain],
         )) ?? undefined
       );
     }
@@ -335,7 +338,10 @@ export async function submitBridgeTransfer(
         "Wallet account changed. It looks like you switched accounts in your wallet.",
       );
     } else {
-      toast.error(formatUserError(err));
+      const tempoFeeMessage = hasCurrencyToken(srcChain)
+        ? formatTempoFeeTokenError(err)
+        : undefined;
+      toast.error(tempoFeeMessage ?? formatUserError(err));
     }
   }
 }

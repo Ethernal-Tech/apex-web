@@ -43,6 +43,7 @@ export function isApexBridgeChain(chain: ChainEnum): boolean {
     case ChainEnum.Arbitrum:
     case ChainEnum.Scroll:
     case ChainEnum.Unichain:
+    case ChainEnum.Tempo:
     case ChainEnum.Solana:
       return true;
     default:

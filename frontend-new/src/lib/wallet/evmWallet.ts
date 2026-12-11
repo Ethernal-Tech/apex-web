@@ -7,6 +7,7 @@ type SendTransactionOptions = {
   checkRevertBeforeSending?: boolean;
 };
 import { ERC20_MIN_ABI } from "@/lib/wallet/abi";
+import { getAddEthereumChainParams } from "@/lib/wallet/addChainParams";
 import { captureAndThrowError, captureException } from "@/lib/wallet/errors";
 import { shortRetryOptions, wait } from "@/lib/wallet/utils";
 import { findEip6963Provider, METAMASK_RDNS } from "@/lib/wallet/eip6963";
@@ -185,10 +186,7 @@ class EvmWalletHandler {
 
     if (wrongChain) {
       try {
-        await this.provider.request({
-          method: "wallet_switchEthereumChain",
-          params: [{ chainId: toHex(expectedChainId) }],
-        });
+        await this.switchOrAddChain(expectedChainId);
       } catch (e) {
         console.log(e);
         captureAndThrowError(
@@ -200,6 +198,25 @@ class EvmWalletHandler {
 
       await wait(shortRetryOptions.waitTime);
       return await this.forceChainWithRetry(expectedChainId, retryCount + 1);
+    }
+  };
+
+  /** Switches to the chain, adding it first when the wallet does not know it (4902). */
+  private switchOrAddChain = async (expectedChainId: bigint) => {
+    try {
+      await this.provider.request({
+        method: "wallet_switchEthereumChain",
+        params: [{ chainId: toHex(expectedChainId) }],
+      });
+    } catch (e: any) {
+      const err = e?.data?.originalError ?? e;
+      const addParams = getAddEthereumChainParams(expectedChainId);
+      if (err?.code !== 4902 || !addParams) throw e;
+
+      await this.provider.request({
+        method: "wallet_addEthereumChain",
+        params: [addParams],
+      });
     }
   };
 
@@ -244,6 +261,30 @@ class EvmWalletHandler {
       });
       return "0";
     }
+  };
+
+  /** Read-only call of a contract method through the wallet's provider. */
+  callContract = async <T>(
+    abi: readonly any[],
+    address: string,
+    method: string,
+    args: unknown[],
+  ): Promise<T> => {
+    this._checkWalletAndThrow();
+    const contract = new (this.getWeb3()!.eth.Contract)(abi as any, address);
+    return (await (contract.methods as any)[method](...args).call()) as T;
+  };
+
+  /** Calldata for a contract method, for a transaction sent with submitTx. */
+  encodeCall = (
+    abi: readonly any[],
+    address: string,
+    method: string,
+    args: unknown[],
+  ): string => {
+    this._checkWalletAndThrow();
+    const contract = new (this.getWeb3()!.eth.Contract)(abi as any, address);
+    return (contract.methods as any)[method](...args).encodeABI();
   };
 
   submitTx = (tx: Transaction, opts?: SendTransactionOptions) => {

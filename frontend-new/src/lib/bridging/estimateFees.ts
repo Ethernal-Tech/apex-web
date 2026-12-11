@@ -21,6 +21,7 @@ import { ErrorResponse, tryCatchJsonByAction } from "@/lib/fetchUtils";
 import cardanoWalletHandler from "@/lib/wallet/cardanoWallet";
 import { captureAndThrowError, captureException } from "@/lib/wallet/errors";
 import { formatFeeEstimationError } from "@/lib/wallet/evmErrors";
+import { hasCurrencyToken } from "@/lib/tempo";
 import solWalletHandler from "@/lib/wallet/solWallet";
 import {
   ChainEnum,
@@ -233,11 +234,16 @@ async function estimateEvmFees(
     throw new Error(feeResponse.err);
   }
 
-  const { bridgingTx, approvalTx } = feeResponse;
+  const { bridgingTx, approvalTxs } = feeResponse;
   let userWalletFeeDfm: string;
 
-  if (approvalTx) {
-    const approvalTxFee = await estimateEthTxFee(approvalTx, TxTypeEnum.London);
+  if (approvalTxs.length > 0) {
+    // The bridging tx cannot be estimated before its approvals are mined, so
+    // its fee is a fixed estimate added to the approvals' fees.
+    let approvalTxFee = BigInt(0);
+    for (const approvalTx of approvalTxs) {
+      approvalTxFee += await estimateEthTxFee(approvalTx, TxTypeEnum.London);
+    }
     const totalTxFee =
       approvalTxFee +
       (BigInt(Math.floor(ETH_LOCK_UNLOCK_FEE_MULTIPLIER * 100)) *
@@ -528,7 +534,7 @@ export async function estimateBridgeFees(
     return {
       ...defaults,
       userWalletFeeDfm: undefined,
-      walletFeeError: formatFeeEstimationError(e),
+      walletFeeError: formatFeeEstimationError(e, hasCurrencyToken(srcChain)),
     };
   }
 }

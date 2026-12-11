@@ -142,6 +142,46 @@ export class SettingsControllerClient extends BaseClient {
         }
         return Promise.resolve<ValidatorChangeDto>(null as any);
     }
+
+    getRouteState(): Promise<RouteStateDto> {
+        let url_ = this.baseUrl + "/settings/routeState";
+        url_ = url_.replace(/[?&]$/, "");
+
+        let options_: RequestInit = {
+            method: "GET",
+            headers: {
+                "Accept": "application/json"
+            }
+        };
+
+        return this.transformOptions(options_).then(transformedOptions_ => {
+            return this.http.fetch(url_, transformedOptions_);
+        }).then((_response: Response) => {
+            return this.processGetRouteState(_response);
+        });
+    }
+
+    protected processGetRouteState(response: Response): Promise<RouteStateDto> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            let result200: any = null;
+            let resultData200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result200 = RouteStateDto.fromJS(resultData200);
+            return result200;
+            });
+        } else if (status === 404) {
+            return response.text().then((_responseText) => {
+            return throwException("Not Found", status, _responseText, _headers);
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<RouteStateDto>(null as any);
+    }
 }
 
 export class TransactionControllerClient extends BaseClient {
@@ -1332,6 +1372,8 @@ export class SettingsFullResponseDto implements ISettingsFullResponseDto {
     directionConfig!: { [key: string]: BridgingSettingsDirectionConfigDto; };
     /** Ecosystem tokens */
     ecosystemTokens!: BridgingSettingsEcosystemTokenDto[];
+    /** Gateway currency token per chain without a native coin */
+    currencyTokens!: { [key: string]: string; };
 
     [key: string]: any;
 
@@ -1348,6 +1390,7 @@ export class SettingsFullResponseDto implements ISettingsFullResponseDto {
             this.enabledChains = [];
             this.directionConfig = {};
             this.ecosystemTokens = [];
+            this.currencyTokens = {};
         }
     }
 
@@ -1385,6 +1428,13 @@ export class SettingsFullResponseDto implements ISettingsFullResponseDto {
                 this.ecosystemTokens = [] as any;
                 for (let item of _data["ecosystemTokens"])
                     this.ecosystemTokens!.push(BridgingSettingsEcosystemTokenDto.fromJS(item));
+            }
+            if (_data["currencyTokens"]) {
+                this.currencyTokens = {} as any;
+                for (let key in _data["currencyTokens"]) {
+                    if (_data["currencyTokens"].hasOwnProperty(key))
+                        (this.currencyTokens as any)![key] = _data["currencyTokens"][key];
+                }
             }
         }
     }
@@ -1431,6 +1481,13 @@ export class SettingsFullResponseDto implements ISettingsFullResponseDto {
             for (let item of this.ecosystemTokens)
                 data["ecosystemTokens"].push(item ? item.toJSON() : undefined as any);
         }
+        if (this.currencyTokens) {
+            data["currencyTokens"] = {};
+            for (let key in this.currencyTokens) {
+                if (this.currencyTokens.hasOwnProperty(key))
+                    (data["currencyTokens"] as any)[key] = (this.currencyTokens as any)[key];
+            }
+        }
         return data;
     }
 }
@@ -1446,6 +1503,8 @@ export interface ISettingsFullResponseDto {
     directionConfig: { [key: string]: BridgingSettingsDirectionConfigDto; };
     /** Ecosystem tokens */
     ecosystemTokens: BridgingSettingsEcosystemTokenDto[];
+    /** Gateway currency token per chain without a native coin */
+    currencyTokens: { [key: string]: string; };
 
     [key: string]: any;
 }
@@ -1561,6 +1620,67 @@ export interface IValidatorChangeDto {
     [key: string]: any;
 }
 
+export class RouteStateDto implements IRouteStateDto {
+    /** Chains whose gateway is paused; no bridging to or from them is accepted. */
+    pausedChains!: ChainApexBridgeEnum[];
+
+    [key: string]: any;
+
+    constructor(data?: IRouteStateDto) {
+        if (data) {
+            for (var property in data) {
+                if (data.hasOwnProperty(property))
+                    (this as any)[property] = (data as any)[property];
+            }
+        }
+        if (!data) {
+            this.pausedChains = [];
+        }
+    }
+
+    init(_data?: any) {
+        if (_data) {
+            for (var property in _data) {
+                if (_data.hasOwnProperty(property))
+                    this[property] = _data[property];
+            }
+            if (Array.isArray(_data["pausedChains"])) {
+                this.pausedChains = [] as any;
+                for (let item of _data["pausedChains"])
+                    this.pausedChains!.push(item);
+            }
+        }
+    }
+
+    static fromJS(data: any): RouteStateDto {
+        data = typeof data === 'object' ? data : {};
+        let result = new RouteStateDto();
+        result.init(data);
+        return result;
+    }
+
+    toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        for (var property in this) {
+            if (this.hasOwnProperty(property))
+                data[property] = this[property];
+        }
+        if (Array.isArray(this.pausedChains)) {
+            data["pausedChains"] = [];
+            for (let item of this.pausedChains)
+                data["pausedChains"].push(item);
+        }
+        return data;
+    }
+}
+
+export interface IRouteStateDto {
+    /** Chains whose gateway is paused; no bridging to or from them is accepted. */
+    pausedChains: ChainApexBridgeEnum[];
+
+    [key: string]: any;
+}
+
 /** Destination chain ID */
 export enum ChainApexBridgeEnum {
     Prime = "prime",
@@ -1574,6 +1694,7 @@ export enum ChainApexBridgeEnum {
     Arbitrum = "arbitrum",
     Scroll = "scroll",
     Unichain = "unichain",
+    Tempo = "tempo",
     Solana = "solana",
 }
 
@@ -2007,8 +2128,8 @@ export interface IBridgingEthTransactionResponseDto {
 }
 
 export class CreateEthTransactionFullResponseDto implements ICreateEthTransactionFullResponseDto {
-    /** Approval tx for the bridging tx */
-    approvalTx!: EthTransactionResponseDto | undefined;
+    /** Approval txs to submit, in order, before the bridging tx */
+    approvalTxs!: EthTransactionResponseDto[];
     /** Eth Bridging tx */
     bridgingTx!: BridgingEthTransactionResponseDto;
 
@@ -2022,6 +2143,7 @@ export class CreateEthTransactionFullResponseDto implements ICreateEthTransactio
             }
         }
         if (!data) {
+            this.approvalTxs = [];
             this.bridgingTx = new BridgingEthTransactionResponseDto();
         }
     }
@@ -2032,7 +2154,11 @@ export class CreateEthTransactionFullResponseDto implements ICreateEthTransactio
                 if (_data.hasOwnProperty(property))
                     this[property] = _data[property];
             }
-            this.approvalTx = _data["approvalTx"] ? EthTransactionResponseDto.fromJS(_data["approvalTx"]) : undefined as any;
+            if (Array.isArray(_data["approvalTxs"])) {
+                this.approvalTxs = [] as any;
+                for (let item of _data["approvalTxs"])
+                    this.approvalTxs!.push(EthTransactionResponseDto.fromJS(item));
+            }
             this.bridgingTx = _data["bridgingTx"] ? BridgingEthTransactionResponseDto.fromJS(_data["bridgingTx"]) : new BridgingEthTransactionResponseDto();
         }
     }
@@ -2050,15 +2176,19 @@ export class CreateEthTransactionFullResponseDto implements ICreateEthTransactio
             if (this.hasOwnProperty(property))
                 data[property] = this[property];
         }
-        data["approvalTx"] = this.approvalTx ? this.approvalTx.toJSON() : undefined as any;
+        if (Array.isArray(this.approvalTxs)) {
+            data["approvalTxs"] = [];
+            for (let item of this.approvalTxs)
+                data["approvalTxs"].push(item ? item.toJSON() : undefined as any);
+        }
         data["bridgingTx"] = this.bridgingTx ? this.bridgingTx.toJSON() : undefined as any;
         return data;
     }
 }
 
 export interface ICreateEthTransactionFullResponseDto {
-    /** Approval tx for the bridging tx */
-    approvalTx: EthTransactionResponseDto | undefined;
+    /** Approval txs to submit, in order, before the bridging tx */
+    approvalTxs: EthTransactionResponseDto[];
     /** Eth Bridging tx */
     bridgingTx: BridgingEthTransactionResponseDto;
 
@@ -2262,6 +2392,7 @@ export enum ChainEnum {
     Arbitrum = "arbitrum",
     Scroll = "scroll",
     Unichain = "unichain",
+    Tempo = "tempo",
     Base = "base",
     Bsc = "bsc",
     Solana = "solana",
@@ -3370,6 +3501,7 @@ export enum LayerZeroChainSettingsDtoChain {
     Arbitrum = "arbitrum",
     Scroll = "scroll",
     Unichain = "unichain",
+    Tempo = "tempo",
     Solana = "solana",
     Base = "base",
     Bsc = "bsc",
