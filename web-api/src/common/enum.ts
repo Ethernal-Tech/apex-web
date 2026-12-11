@@ -31,6 +31,7 @@ export enum ChainApexBridgeEnum {
 	Scroll = 'scroll',
 	Unichain = 'unichain',
 	Solana = 'solana',
+	Tempo = 'tempo',
 }
 
 export const ChainEnum = {

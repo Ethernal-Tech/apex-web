@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import axios, { AxiosError } from 'axios';
-import { retryForever } from 'src/utils/generalUtils';
+import { hasCurrencyToken, retryForever } from 'src/utils/generalUtils';
 import {
 	BridgingSettingsDirectionConfigDto,
 	BridgingSettingsEcosystemTokenDto,
@@ -12,13 +12,24 @@ import {
 	SettingsResponseDto,
 } from './settings.dto';
 import { ErrorResponseDto } from 'src/transaction/transaction.dto';
-import { BridgingModeEnum, ChainEnum, TxTypeEnum } from 'src/common/enum';
+import {
+	BridgingModeEnum,
+	ChainApexBridgeEnum,
+	ChainEnum,
+	TxTypeEnum,
+} from 'src/common/enum';
 import { AppConfigService } from 'src/appConfig/appConfig.service';
 import { Cron, SchedulerRegistry } from '@nestjs/schedule';
 import { getReactorValidatorChangeStatus } from './settings.helper';
-import { getCurrencyIDFromDirectionConfig, Lovelace } from './utils';
+import {
+	getCurrencyIDFromDirectionConfig,
+	getSkylineCurrencyTokenAddresses,
+	getSkylineGatewayAddress,
+	Lovelace,
+} from './utils';
 import {
 	evmChainsFromDirectionConfig,
+	readGatewayPaused,
 	resolveSkylineEvmAddresses,
 } from './gatewayAddresses.helper';
 
@@ -33,6 +44,8 @@ const bnbID = 1000004;
 export class SettingsService {
 	SettingsResponse: SettingsFullResponseDto;
 	reactorValidatorChangeStatus: boolean;
+	/** Last known pause state per chain; a chain never read is not in it. */
+	private readonly chainPaused = new Map<ChainApexBridgeEnum, boolean>();
 
 	constructor(
 		private readonly schedulerRegistry: SchedulerRegistry,
@@ -303,6 +316,10 @@ export class SettingsService {
 			RETRY_DELAY_MS,
 		);
 
+		this.SettingsResponse.currencyTokens = getSkylineCurrencyTokenAddresses();
+
+		await this.updateRouteState();
+
 		Logger.debug(
 			`settings dto ${JSON.stringify(this.SettingsResponse, undefined, ' ')}`,
 		);
@@ -415,5 +432,57 @@ export class SettingsService {
 
 			Logger.debug('Job updateValidatorChangeStatus executed');
 		}
+	}
+
+	/** Chains whose gateway was last read as paused. Unknown counts as available. */
+	getPausedChains(): ChainApexBridgeEnum[] {
+		return [...this.chainPaused.entries()]
+			.filter(([, paused]) => paused)
+			.map(([chain]) => chain);
+	}
+
+	isChainPaused(chain: ChainEnum): boolean {
+		return this.chainPaused.get(chain as ChainApexBridgeEnum) === true;
+	}
+
+	@Cron('*/30 * * * * *', { name: 'updateRouteState' })
+	async updateRouteStateJob(): Promise<void> {
+		const job = this.schedulerRegistry.getCronJob('updateRouteState');
+		job.stop();
+		try {
+			await this.updateRouteState();
+		} finally {
+			job.start();
+
+			Logger.debug('Job updateRouteState executed');
+		}
+	}
+
+	/** Reads `paused()` on the gateway of every chain with a currency token. */
+	async updateRouteState(): Promise<void> {
+		const chains = Object.values(ChainApexBridgeEnum).filter((chain) =>
+			hasCurrencyToken(chain),
+		);
+
+		await Promise.all(
+			chains.map(async (chain) => {
+				const gateway = getSkylineGatewayAddress(chain);
+				const rpcUrl = this.appConfig.rpc?.evmUrls?.find(
+					(entry) => entry.chain === chain,
+				)?.value;
+
+				if (!gateway || !rpcUrl) {
+					return;
+				}
+
+				try {
+					this.chainPaused.set(chain, await readGatewayPaused(rpcUrl, gateway));
+				} catch (error) {
+					Logger.error(
+						`Failed to read paused state of ${chain}, keeping the last value: ${error}`,
+					);
+				}
+			}),
+		);
 	}
 }

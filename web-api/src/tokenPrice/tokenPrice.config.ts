@@ -5,6 +5,8 @@
 export enum PriceProviderEnum {
 	CoinGecko = 'coingecko',
 	DefiLlama = 'defillama',
+	/** Not a provider: the price of a token with `fixedUsd`. */
+	Fixed = 'fixed',
 }
 
 /**
@@ -33,6 +35,11 @@ export interface TrackedToken {
 	 * direction config does not connect to a named ecosystem token.
 	 */
 	tokenIDs?: number[];
+	/**
+	 * A constant USD price, e.g. 1 for a dollar stablecoin. Used instead of the
+	 * providers, so `ids` may be empty for such a token.
+	 */
+	fixedUsd?: number;
 	/**
 	 * Identifier of this token per provider. Leave a provider out to make that
 	 * provider skip the token (e.g. a token DefiLlama does not index).
@@ -90,6 +97,12 @@ const TRACKED_TOKEN_CATALOG = {
 			[PriceProviderEnum.DefiLlama]: 'coingecko:sei-network',
 		},
 	},
+	USD: {
+		symbol: 'USD',
+		aliases: ['PATHUSD'],
+		fixedUsd: 1,
+		ids: {},
+	},
 } as const satisfies Record<string, TrackedToken>;
 
 type TrackedTokenSymbol = keyof typeof TRACKED_TOKEN_CATALOG;
@@ -100,6 +113,7 @@ const MAINNET_TRACKED_TOKEN_KEYS: readonly TrackedTokenSymbol[] = [
 	'ADA',
 	'POL',
 	'ETH',
+	'USD',
 ];
 
 /** Keep in sync with trackedTokens.testnet.json. */
@@ -110,6 +124,7 @@ const TESTNET_TRACKED_TOKEN_KEYS: readonly TrackedTokenSymbol[] = [
 	'POL',
 	'ETH',
 	'SEI',
+	'USD',
 ];
 
 const tokensFor = (

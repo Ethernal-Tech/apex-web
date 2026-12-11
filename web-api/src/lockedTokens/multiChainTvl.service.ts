@@ -5,11 +5,16 @@ import { AppConfigService } from 'src/appConfig/appConfig.service';
 import { SettingsService } from 'src/settings/settings.service';
 import { BridgingSettingsTokenDto } from 'src/settings/settings.dto';
 import {
+	getSkylineCurrencyTokenAddress,
 	getSkylineNativeTokenWalletAddress,
 	Lovelace,
 } from 'src/settings/utils';
 import { ChainEnum } from 'src/common/enum';
-import { rawToDfm } from 'src/utils/generalUtils';
+import {
+	currencyDecimals,
+	hasCurrencyToken,
+	rawToDfm,
+} from 'src/utils/generalUtils';
 import { isEvmAddress } from 'src/utils/evmRpc';
 import {
 	readErc20Balance,
@@ -38,8 +43,7 @@ const CACHE_KEY = 'multiChainLockedTokens';
 const CACHE_TTL_MS = 30_000;
 /** Partial results expire sooner, so one flaky RPC is not pinned for a full TTL. */
 const PARTIAL_CACHE_TTL_MS = 5_000;
-/** EVM native currency, and Solana lamports. */
-const EVM_CURRENCY_DECIMALS = 18;
+/** Solana lamports. */
 const SOL_DECIMALS = 9;
 /** Courtesy gap between token reads, for rate-limited public endpoints. */
 const TOKEN_READ_DELAY_MS = 60;
@@ -250,8 +254,8 @@ export class MultiChainTvlService {
 			try {
 				const amount = token.isCurrency
 					? rawToDfm(
-							await readEvmCurrencyBalance(rpcUrl, holder),
-							EVM_CURRENCY_DECIMALS,
+							await this.readCurrencyBalance(chain, rpcUrl, holder),
+							currencyDecimals(chain as ChainEnum),
 						)
 					: rawToDfm(
 							await readErc20Balance(rpcUrl, token.chainSpecific, holder),
@@ -270,6 +274,24 @@ export class MultiChainTvlService {
 		}
 
 		return result;
+	}
+
+	/** The native coin, or the currency token on a chain that has one. */
+	private async readCurrencyBalance(
+		chain: string,
+		rpcUrl: string,
+		holder: string,
+	): Promise<bigint> {
+		if (!hasCurrencyToken(chain as ChainEnum)) {
+			return readEvmCurrencyBalance(rpcUrl, holder);
+		}
+
+		const currencyToken = getSkylineCurrencyTokenAddress(chain);
+		if (!currencyToken) {
+			throw new Error(`currency token of ${chain} is not resolved`);
+		}
+
+		return readErc20Balance(rpcUrl, currencyToken, holder);
 	}
 
 	/** `decimals()` cannot change, so one read per token per process. */

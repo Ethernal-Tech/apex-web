@@ -3,7 +3,7 @@ import { BridgingModeEnum, ChainEnum } from 'src/common/enum';
 import Web3 from 'web3';
 import { Numbers } from 'web3-types';
 import { EtherUnits } from 'web3-utils';
-import { isCardanoChain, isSolanaChain } from './chainUtils';
+import { isCardanoChain, isEvmChain, isSolanaChain } from './chainUtils';
 import { getAppConfig } from 'src/appConfig/appConfig';
 
 const DEFAULT_RETRY_DELAY_MS = 1000;
@@ -106,8 +106,52 @@ export const rawToDfm = (raw: bigint, decimals: number): string => {
 		: (raw * BigInt(10) ** BigInt(6 - decimals)).toString();
 };
 
+/**
+ * Chains whose bridge currency is an ERC-20 style token read off the gateway
+ * rather than the chain's native coin. The one place that names them.
+ */
+export const hasCurrencyToken = (chain: ChainEnum): boolean =>
+	chain === ChainEnum.Tempo;
+
+/**
+ * Decimals of a chain's currency as bridge transactions store it: lovelace
+ * (6), lamports (9), a 6-decimal currency token, or wei (18). The one place
+ * that knows them.
+ */
+export const currencyDecimals = (chain: ChainEnum): number => {
+	if (isCardanoChain(chain) || hasCurrencyToken(chain)) {
+		return 6;
+	}
+	if (isSolanaChain(chain)) {
+		return 9;
+	}
+	return 18;
+};
+
+/**
+ * A minimum amount in `from`'s currency unit expressed in `to`'s. It rounds up
+ * when `to` has fewer decimals, so the result never falls below the minimum.
+ */
+export const rescaleMinAmount = (
+	amount: bigint,
+	from: ChainEnum,
+	to: ChainEnum,
+): bigint => {
+	const shift = currencyDecimals(to) - currencyDecimals(from);
+	if (shift >= 0) {
+		return amount * BigInt(10) ** BigInt(shift);
+	}
+
+	const divisor = BigInt(10) ** BigInt(-shift);
+	return (amount + divisor - BigInt(1)) / divisor;
+};
+
+// An EVM chain whose currency has 6 decimals is converted like Cardano's.
+const isSixDecimalEvmChain = (chain: ChainEnum): boolean =>
+	isEvmChain(chain) && currencyDecimals(chain) === 6;
+
 export const convertWeiToDfmByChain = (wei: Numbers, chain: ChainEnum) => {
-	if (isCardanoChain(chain)) {
+	if (isCardanoChain(chain) || isSixDecimalEvmChain(chain)) {
 		return convertWeiToDfm(wei);
 	} else if (isSolanaChain(chain)) {
 		return convertWeiToLamports(wei);
@@ -117,7 +161,7 @@ export const convertWeiToDfmByChain = (wei: Numbers, chain: ChainEnum) => {
 };
 
 export const convertDfmToWeiByChain = (dfm: Numbers, chain: ChainEnum) => {
-	if (isCardanoChain(chain)) {
+	if (isCardanoChain(chain) || isSixDecimalEvmChain(chain)) {
 		return convertDfmToWei(dfm);
 	} else if (isSolanaChain(chain)) {
 		return convertLamportsToWei(dfm);
@@ -160,20 +204,6 @@ export const getUrlAndApiKey = (
 		url: url!,
 		apiKey: apiKey || 'test_api_key',
 	};
-};
-
-/**
- * Decimals of a chain's currency as bridge transactions store it: lovelace
- * (6), lamports (9) or wei (18).
- */
-export const currencyDecimals = (chain: ChainEnum): number => {
-	if (isCardanoChain(chain)) {
-		return 6;
-	}
-	if (isSolanaChain(chain)) {
-		return 9;
-	}
-	return 18;
 };
 
 /**

@@ -9,7 +9,7 @@ import {
 	IsPositive,
 	ValidateNested,
 } from 'class-validator';
-import { ChainEnum, TxTypeEnum } from 'src/common/enum';
+import { ChainApexBridgeEnum, ChainEnum, TxTypeEnum } from 'src/common/enum';
 
 export class BridgingSettingsTokenPairDto {
 	@IsNotEmpty()
@@ -359,6 +359,16 @@ export class SettingsFullResponseDto {
 		type: BridgingSettingsEcosystemTokenDto,
 	})
 	ecosystemTokens: BridgingSettingsEcosystemTokenDto[];
+
+	@IsNotEmpty()
+	@IsObject()
+	@ApiProperty({
+		description:
+			'For each chain whose bridging currency is a token rather than a native coin, the address of that token, read from the chain gateway',
+		type: 'object',
+		additionalProperties: { type: 'string' },
+	})
+	currencyTokens: { [chain: string]: string };
 }
 
 export class AllBridgingAddressesDto {
@@ -379,4 +389,17 @@ export class ValidatorChangeDto {
 			'Indicates whether the validator set change is currently in progress.',
 	})
 	inProgress: boolean;
+}
+
+export class RouteStateDto {
+	@IsNotEmpty()
+	@IsArray()
+	@ApiProperty({
+		description:
+			'Chains whose gateway is paused right now; transactions from or to them are rejected',
+		enum: ChainApexBridgeEnum,
+		enumName: 'ChainApexBridgeEnum',
+		isArray: true,
+	})
+	pausedChains: ChainApexBridgeEnum[];
 }

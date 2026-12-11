@@ -20,7 +20,9 @@ import {
 export const trackedTokensFileName = (network: ConfigNetworkEnum): string =>
 	`trackedTokens.${network}.json`;
 
-const KNOWN_PROVIDERS = Object.values(PriceProviderEnum) as string[];
+const KNOWN_PROVIDERS = Object.values(PriceProviderEnum).filter(
+	(provider) => provider !== PriceProviderEnum.Fixed,
+) as string[];
 
 const symbolList = (tokens: readonly TrackedToken[]): string =>
 	tokens.map((token) => token.symbol).join(', ') || '<none>';
@@ -51,7 +53,10 @@ export const parseTrackedTokens = (raw: unknown): TrackedToken[] => {
 			throw new Error(`${at}: expected an object`);
 		}
 
-		const { symbol, aliases, tokenIDs, ids } = entry as Record<string, unknown>;
+		const { symbol, aliases, tokenIDs, ids, fixedUsd } = entry as Record<
+			string,
+			unknown
+		>;
 
 		if (typeof symbol !== 'string' || !symbol.trim()) {
 			throw new Error(`${at}: "symbol" must be a non-empty string`);
@@ -92,14 +97,28 @@ export const parseTrackedTokens = (raw: unknown): TrackedToken[] => {
 			},
 		);
 
-		if (typeof ids !== 'object' || ids === null || Array.isArray(ids)) {
+		if (
+			fixedUsd !== undefined &&
+			(typeof fixedUsd !== 'number' ||
+				!Number.isFinite(fixedUsd) ||
+				fixedUsd <= 0)
+		) {
+			throw new Error(
+				`${at} (${normalizedSymbol}): "fixedUsd" must be a positive number`,
+			);
+		}
+
+		if (
+			(ids !== undefined || fixedUsd === undefined) &&
+			(typeof ids !== 'object' || ids === null || Array.isArray(ids))
+		) {
 			throw new Error(
 				`${at} (${normalizedSymbol}): "ids" must be an object keyed by provider`,
 			);
 		}
 
 		const normalizedIds: Partial<Record<PriceProviderEnum, string>> = {};
-		for (const [provider, id] of Object.entries(ids)) {
+		for (const [provider, id] of Object.entries(ids ?? {})) {
 			if (!KNOWN_PROVIDERS.includes(provider)) {
 				// tolerated so a config can be prepared ahead of a provider release
 				Logger.warn(
@@ -115,7 +134,7 @@ export const parseTrackedTokens = (raw: unknown): TrackedToken[] => {
 			normalizedIds[provider as PriceProviderEnum] = id.trim();
 		}
 
-		if (Object.keys(normalizedIds).length === 0) {
+		if (fixedUsd === undefined && Object.keys(normalizedIds).length === 0) {
 			throw new Error(
 				`${at} (${normalizedSymbol}): needs at least one known provider id`,
 			);
@@ -137,6 +156,7 @@ export const parseTrackedTokens = (raw: unknown): TrackedToken[] => {
 			aliases: normalizedAliases,
 			tokenIDs: normalizedTokenIDs,
 			ids: normalizedIds,
+			...(fixedUsd !== undefined && { fixedUsd }),
 		});
 	}
 

@@ -147,8 +147,9 @@ export type IndexedTxEntityFields = Pick<
 /**
  * Maps an indexed tx to the fields web-api stores for a bridging transaction,
  * with the same meaning the frontend used when submitting them:
- * - amount: currency sent on the source chain, including bridging and operation
- *   fee (for EVM chains the tx value)
+ * - amount: currency sent on the source chain. For Cardano chains it includes the
+ *   bridging and operation fee. For EVM chains it is the tx value, which is the
+ *   bridging fee plus the currency amounts, without the operation fee.
  * - nativeTokenAmount / tokenID: bridged token, if any (tokenID is 0 for currency)
  *
  * Returns undefined if the chains are not known to web-api.

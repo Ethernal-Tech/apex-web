@@ -23,6 +23,9 @@ const directionConfig = {
 	nexus: {
 		tokens: { 3: { chainSpecific: lovelace }, 4: { chainSpecific: '0xtoken' } },
 	},
+	tempo: {
+		tokens: { 7: { chainSpecific: lovelace } },
+	},
 	solana: {
 		tokens: { 5: { chainSpecific: lovelace }, 6: { chainSpecific: 'mint' } },
 	},
@@ -107,6 +110,31 @@ describe('mapIndexedTxToEntityFields', () => {
 		expect(fields?.amountWei).toBe('35');
 		expect(fields?.nativeTokenAmount).toBe('700');
 		expect(fields?.tokenID).toBe(4);
+	});
+
+	it('uses tx value as amount on Tempo and shifts it to 18 decimals', () => {
+		const fields = mapIndexedTxToEntityFields(
+			baseTx({
+				originChainId: 'tempo',
+				destinationChainId: 'prime',
+				receivers: [
+					{ address: 'addr_test1receiver', amount: '5000000', tokenID: 7 },
+				],
+				bridgingFee: '1000000',
+				operationFee: '200000',
+				value: '6000000',
+			}),
+			directionConfig,
+		);
+
+		expect(fields).toMatchObject({
+			originChain: ChainEnum.Tempo,
+			amount: '6000000',
+			amountWei: '6000000000000000000',
+			nativeTokenAmount: '0',
+			tokenAmountWei: '0',
+			tokenID: 0,
+		});
 	});
 
 	it('maps solana SPL token and currency bridging', () => {

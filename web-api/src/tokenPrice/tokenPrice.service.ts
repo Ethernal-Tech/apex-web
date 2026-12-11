@@ -91,7 +91,22 @@ export class TokenPriceService implements OnApplicationBootstrap {
 	async refreshPrices(): Promise<void> {
 		const tracked = this.syncTrackedTokens();
 		const resolved = new Map<string, CachedTokenPrice>();
-		let pending: TrackedToken[] = [...tracked];
+
+		const fetchedAtFixed = new Date();
+		for (const token of tracked) {
+			if (token.fixedUsd !== undefined) {
+				resolved.set(token.symbol, {
+					symbol: token.symbol,
+					priceUsd: token.fixedUsd,
+					source: PriceProviderEnum.Fixed,
+					fetchedAt: fetchedAtFixed,
+				});
+			}
+		}
+
+		let pending: TrackedToken[] = tracked.filter(
+			(token) => !resolved.has(token.symbol),
+		);
 
 		for (const provider of this.providers) {
 			if (pending.length === 0) {

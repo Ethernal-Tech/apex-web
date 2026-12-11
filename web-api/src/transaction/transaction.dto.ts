@@ -1,6 +1,7 @@
 import { ApiExtraModels, ApiProperty } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
+	IsArray,
 	IsEnum,
 	IsNotEmpty,
 	IsObject,
@@ -202,15 +203,15 @@ export class BridgingEthTransactionResponseDto {
 
 @ApiExtraModels(EthTransactionResponseDto, BridgingEthTransactionResponseDto)
 export class CreateEthTransactionFullResponseDto {
-	@IsObject()
-	@ValidateNested()
+	@IsArray()
+	@ValidateNested({ each: true })
 	@Type(() => EthTransactionResponseDto)
 	@ApiProperty({
-		description: 'Approval tx for the bridging tx',
-		type: EthTransactionResponseDto,
-		nullable: true,
+		description:
+			'Approval txs the sender has to send, in order, before the bridging tx. Empty when none are needed.',
+		type: () => [EthTransactionResponseDto],
 	})
-	approvalTx?: EthTransactionResponseDto;
+	approvalTxs: EthTransactionResponseDto[];
 
 	@IsNotEmpty()
 	@IsObject()

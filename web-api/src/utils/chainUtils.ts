@@ -35,6 +35,9 @@ const SCROLL_MAINNET_CHAIN_ID = BigInt(534352);
 const UNICHAIN_TESTNET_CHAIN_ID = BigInt(1301);
 const UNICHAIN_MAINNET_CHAIN_ID = BigInt(130);
 
+const TEMPO_TESTNET_CHAIN_ID = BigInt(42431);
+const TEMPO_MAINNET_CHAIN_ID = BigInt(4217);
+
 export const CHAIN_TO_CHAIN_ID = {
 	[ChainApexBridgeEnum.Prime]: 1,
 	[ChainApexBridgeEnum.Vector]: 2,
@@ -48,6 +51,7 @@ export const CHAIN_TO_CHAIN_ID = {
 	[ChainApexBridgeEnum.Scroll]: 10,
 	[ChainApexBridgeEnum.Unichain]: 11,
 	[ChainApexBridgeEnum.Solana]: 12,
+	[ChainApexBridgeEnum.Tempo]: 13,
 };
 
 export type BridgingDirectionInfo = {
@@ -98,6 +102,9 @@ export const fromChainToNetworkId = (
 		case ChainApexBridgeEnum.Unichain: {
 			return isMainnet ? UNICHAIN_MAINNET_CHAIN_ID : UNICHAIN_TESTNET_CHAIN_ID;
 		}
+		case ChainApexBridgeEnum.Tempo: {
+			return isMainnet ? TEMPO_MAINNET_CHAIN_ID : TEMPO_TESTNET_CHAIN_ID;
+		}
 		case ChainApexBridgeEnum.Solana: {
 			return isMainnet
 				? SolanaNetworkType.MainNetNetwork
@@ -132,7 +139,8 @@ export const isEvmChain = (chain: ChainEnum) =>
 	chain === ChainEnum.Sei ||
 	chain === ChainEnum.Arbitrum ||
 	chain === ChainEnum.Scroll ||
-	chain === ChainEnum.Unichain;
+	chain === ChainEnum.Unichain ||
+	chain === ChainEnum.Tempo;
 
 export const isSolanaChain = (chain: ChainEnum) => chain === ChainEnum.Solana;
 

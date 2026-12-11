@@ -11,6 +11,7 @@ import { ApiResponse, ApiTags, ApiOperation } from '@nestjs/swagger';
 import { SettingsService } from './settings.service';
 import {
 	AllBridgingAddressesDto,
+	RouteStateDto,
 	SettingsFullResponseDto,
 	ValidatorChangeDto,
 } from './settings.dto';
@@ -95,5 +96,21 @@ export class SettingsController {
 	@Get('reactorValidatorChangeStatus')
 	getReactorValidatorChange(): ValidatorChangeDto {
 		return { inProgress: this.settingsService.reactorValidatorChangeStatus };
+	}
+
+	@ApiOperation({
+		summary: 'Get route state',
+		description:
+			'Returns the chains whose gateway is paused. Bridging from or to them is rejected until they are unpaused.',
+	})
+	@ApiResponse({
+		status: HttpStatus.OK,
+		type: RouteStateDto,
+		description: 'OK - Returns the paused chains.',
+	})
+	@HttpCode(HttpStatus.OK)
+	@Get('routeState')
+	getRouteState(): RouteStateDto {
+		return { pausedChains: this.settingsService.getPausedChains() };
 	}
 }

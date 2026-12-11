@@ -48,6 +48,12 @@
 				"coingecko": "solana",
 				"defillama": "coingecko:solana"
 			}
+		},
+		{
+			"symbol": "USD",
+			"aliases": ["PATHUSD"],
+			"fixedUsd": 1,
+			"ids": {}
 		}
 	]
 }

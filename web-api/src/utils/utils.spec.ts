@@ -8,6 +8,7 @@ import {
 	areChainsEqual,
 	CHAIN_TO_CHAIN_ID,
 	fromChainToNetworkId,
+	isEvmChain,
 	isEvmZeroAddress,
 	toNumChainID,
 } from './chainUtils';
@@ -418,11 +419,27 @@ describe('Conversion functions', () => {
 	});
 });
 
+describe('tempo chain wiring', () => {
+	it('has chain number 13', () => {
+		expect(toNumChainID(ChainEnum.Tempo)).toBe(13);
+	});
+
+	it('maps to the mainnet and Moderato testnet EVM chain ids', () => {
+		expect(fromChainToNetworkId(ChainEnum.Tempo, true)).toBe(BigInt(4217));
+		expect(fromChainToNetworkId(ChainEnum.Tempo, false)).toBe(BigInt(42431));
+	});
+
+	it('is an EVM chain', () => {
+		expect(isEvmChain(ChainEnum.Tempo)).toBe(true);
+	});
+});
+
 describe('currencyDecimals', () => {
 	it.each([
 		[ChainEnum.Prime, 6],
 		[ChainEnum.Nexus, 18],
 		[ChainEnum.Solana, 9],
+		[ChainEnum.Tempo, 6],
 	])('%s stores its currency with %i decimals', (chain, decimals) => {
 		expect(currencyDecimals(chain)).toBe(decimals);
 	});

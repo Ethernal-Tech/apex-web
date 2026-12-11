@@ -11,6 +11,8 @@ import {
 	isEvmChain,
 	isSolanaChain,
 } from 'src/utils/chainUtils';
+import { getSkylineCurrencyTokenAddress } from 'src/settings/utils';
+import { hasCurrencyToken } from 'src/utils/generalUtils';
 import { AddressBalanceDto } from './balance.dto';
 import { fetchCardanoAddressBalance } from './balance.cardano';
 import { fetchEvmAddressBalance } from './balance.evm';
@@ -64,11 +66,21 @@ export class BalanceService {
 		if (isBalanceEvmChain(chain)) {
 			ValidateEVMAddress(address);
 			const rpcUrl = this.resolveEvmRpcUrl(chain);
+			let currencyToken: string | undefined;
+			if (hasCurrencyToken(chain)) {
+				currencyToken = getSkylineCurrencyTokenAddress(chain);
+				if (!currencyToken) {
+					throw new BadRequestException(
+						`Currency token of chain "${chain}" is not resolved.`,
+					);
+				}
+			}
 			const result = await fetchEvmAddressBalance(
 				rpcUrl,
 				address,
 				tokens,
 				REQUEST_TIMEOUT_MS,
+				currencyToken,
 			);
 			return { chain, address, ...result };
 		}

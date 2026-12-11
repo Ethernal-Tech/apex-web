@@ -2,7 +2,8 @@ import { Logger } from '@nestjs/common';
 import { AppConfigService } from 'src/appConfig/appConfig.service';
 import { ChainEnum } from 'src/common/enum';
 import { isEvmChain } from 'src/utils/chainUtils';
-import { checksumEvmAddress, ethCallAddress } from 'src/utils/evmRpc';
+import { hasCurrencyToken } from 'src/utils/generalUtils';
+import { checksumEvmAddress, ethCall, ethCallAddress } from 'src/utils/evmRpc';
 import { getBridgingAddresses } from './bridgingAddresses.helper';
 import { BridgingSettingsDirectionConfigDto } from './settings.dto';
 
@@ -22,16 +23,38 @@ import { BridgingSettingsDirectionConfigDto } from './settings.dto';
  * Both spellings are tried because the two gateway generations differ on it
  * (apex-evm-gateway `feat/skyline` vs `main`), and which one is deployed on a
  * given chain is not something this service can know up front.
+ *
+ * A chain whose currency is a token rather than a native coin also has it read
+ * off the gateway: `Gateway.currencyToken()`.
  */
 
 /** `nativeTokenPredicate()`, on both gateway generations. */
 const NATIVE_TOKEN_PREDICATE_SELECTOR = '0xd4945a2c';
 /** `getNativeTokenWalletAddress()` then `nativeTokenWallet()`, on the predicate. */
 const NATIVE_TOKEN_WALLET_SELECTORS = ['0x1a075f16', '0x60430449'];
+/** `currencyToken()` on the gateway of a chain whose currency is a token. */
+export const CURRENCY_TOKEN_SELECTOR = '0x6b2fa374';
+
+/** `paused()` on the gateway. */
+export const PAUSED_SELECTOR = '0x5c975abb';
+
+/** Whether the gateway is paused; throws when it cannot be read. */
+export const readGatewayPaused = async (
+	rpcUrl: string,
+	gateway: string,
+): Promise<boolean> =>
+	BigInt(
+		await ethCall(rpcUrl, 'eth_call', [
+			{ to: gateway, data: PAUSED_SELECTOR },
+			'latest',
+		]),
+	) !== 0n;
 
 export type EvmGatewayAddresses = {
 	gateway: `0x${string}`;
 	nativeTokenWallet: `0x${string}`;
+	/** Only on chains that have a currency token, read off the gateway. */
+	currencyToken?: `0x${string}`;
 };
 
 /**
@@ -148,11 +171,16 @@ const resolveChain = async (
 		chain,
 	);
 
+	const currencyToken = hasCurrencyToken(chain as ChainEnum)
+		? await ethCallAddress(rpcUrl, gateway, CURRENCY_TOKEN_SELECTOR)
+		: undefined;
+
 	Logger.log(
-		`resolved ${chain}: gateway ${gateway}, native token wallet ${nativeTokenWallet}`,
+		`resolved ${chain}: gateway ${gateway}, native token wallet ${nativeTokenWallet}` +
+			(currencyToken ? `, currency token ${currencyToken}` : ''),
 	);
 
-	return { gateway, nativeTokenWallet };
+	return { gateway, nativeTokenWallet, currencyToken };
 };
 
 /**

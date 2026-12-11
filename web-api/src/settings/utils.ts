@@ -82,3 +82,17 @@ export function getSkylineGatewayAddress(srcChain: string): string {
 export function getSkylineNativeTokenWalletAddress(srcChain: string): string {
 	return getSkylineEvmAddresses()[srcChain]?.nativeTokenWallet ?? '';
 }
+
+/** Currency token of a chain that has one, '' otherwise or when unresolved. */
+export function getSkylineCurrencyTokenAddress(srcChain: string): string {
+	return getSkylineEvmAddresses()[srcChain]?.currencyToken ?? '';
+}
+
+/** chain -> currency token address, for every chain that has one resolved. */
+export function getSkylineCurrencyTokenAddresses(): Record<string, string> {
+	return Object.fromEntries(
+		Object.entries(getSkylineEvmAddresses()).flatMap(([chain, addresses]) =>
+			addresses.currencyToken ? [[chain, addresses.currencyToken]] : [],
+		),
+	);
+}

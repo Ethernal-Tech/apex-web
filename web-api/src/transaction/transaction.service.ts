@@ -64,6 +64,14 @@ export class TransactionService {
 			throw new BadRequestException('Chain not supported');
 		}
 
+		for (const chain of [dto.originChain, dto.destinationChain]) {
+			if (this.settingsService.isChainPaused(chain)) {
+				throw new BadRequestException(
+					`Bridging is paused on ${chain}, cant create transactions`,
+				);
+			}
+		}
+
 		if (
 			isEvmChain(dto.destinationChain) &&
 			isEvmZeroAddress(dto.destinationAddress)

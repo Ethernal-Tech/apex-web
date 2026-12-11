@@ -33,13 +33,16 @@ import {
 } from 'src/settings/settings.dto';
 import {
 	convertDfmToWei,
+	convertDfmToWeiByChain,
 	getUrlAndApiKey,
-	convertLamportsToWei,
+	hasCurrencyToken,
+	rescaleMinAmount,
 } from 'src/utils/generalUtils';
 import { Utxo } from 'src/blockchain/dto';
 import { getAppConfig } from 'src/appConfig/appConfig';
 import {
 	getCurrencyIDFromDirectionConfig,
+	getSkylineCurrencyTokenAddress,
 	getSkylineGatewayAddress,
 	getSkylineNativeTokenWalletAddress,
 } from 'src/settings/utils';
@@ -190,17 +193,20 @@ export const createEthBridgingTx = (
 		!isCurrencyBridging && tokenPair.dstTokenID === dstCurrencyID;
 
 	const destChain = dto.destinationChain as ChainEnum;
+	const originChain = dto.originChain as ChainEnum;
 
 	let minValue: bigint;
 	if (isSolanaChain(destChain)) {
-		minValue = BigInt(
-			convertLamportsToWei(
-				bridgingSettings.minColCoinsAllowedToBridge[dto.destinationChain],
-			), //TODO: check if this is correct
-		);
+		minValue = rescaleMinAmount(
+			BigInt(bridgingSettings.minColCoinsAllowedToBridge[dto.destinationChain]),
+			destChain,
+			originChain,
+		); //TODO: check if this is correct
 	} else if (isCardanoChain(destChain) && isWrappedCurrencyBridging) {
-		minValue = BigInt(
-			convertDfmToWei(bridgingSettings.minUtxoChainValue[dto.destinationChain]),
+		minValue = rescaleMinAmount(
+			BigInt(bridgingSettings.minUtxoChainValue[dto.destinationChain]),
+			destChain,
+			originChain,
 		);
 	} else if (
 		isCardanoChain(destChain) &&
@@ -212,13 +218,11 @@ export const createEthBridgingTx = (
 		const minValueSrc = BigInt(
 			bridgingSettings.minColCoinsAllowedToBridge[dto.originChain] || '0',
 		);
-		const minValueDst = isEvmChain(destChain)
-			? BigInt(bridgingSettings.minColCoinsAllowedToBridge[destChain] || '0')
-			: BigInt(
-					convertDfmToWei(
-						bridgingSettings.minColCoinsAllowedToBridge[destChain],
-					),
-				);
+		const minValueDst = rescaleMinAmount(
+			BigInt(bridgingSettings.minColCoinsAllowedToBridge[destChain] || '0'),
+			destChain,
+			originChain,
+		);
 
 		minValue = minValueSrc > minValueDst ? minValueSrc : minValueDst;
 	}
@@ -270,6 +274,12 @@ export const createEthBridgingTx = (
 	operationFee =
 		operationFee < minOperationFee ? minOperationFee : operationFee;
 
+	// The max amounts are internal 18-decimal values; the amount is in the
+	// origin chain's units (6 decimals on Tempo, for the currency and its tokens).
+	const amountInternal = BigInt(
+		convertDfmToWeiByChain(dto.amount, dto.originChain).toString(),
+	);
+
 	if (isCurrencyBridging) {
 		const maxAllowedToBridge = BigInt(
 			bridgingSettings.maxAmountAllowedToBridge || '0',
@@ -277,7 +287,7 @@ export const createEthBridgingTx = (
 
 		if (
 			maxAllowedToBridge !== BigInt(0) &&
-			maxAllowedToBridge < BigInt(dto.amount)
+			maxAllowedToBridge < amountInternal
 		) {
 			throw new BadRequestException(
 				`Currency Amount: ${dto.amount} more than max allowed: ${maxAllowedToBridge}`,
@@ -290,7 +300,7 @@ export const createEthBridgingTx = (
 
 		if (
 			maxTokenAmountAllowedToBridge !== BigInt(0) &&
-			maxTokenAmountAllowedToBridge < BigInt(dto.amount)
+			maxTokenAmountAllowedToBridge < amountInternal
 		) {
 			throw new BadRequestException(
 				`Token Amount: ${dto.amount} more than max allowed: ${maxTokenAmountAllowedToBridge}`,
@@ -375,30 +385,46 @@ const skylineEthBridgingTx = (
 ): CreateEthTransactionFullResponseDto => {
 	const web3Obj = new Web3();
 
-	let approvalTx: EthTransactionResponseDto | undefined;
-	if (!isCurrencyBridging && tokenInfo.lockUnlock) {
-		const to = tokenInfo.chainSpecific;
-
-		const erc20Contract = new web3Obj.eth.Contract(JSON.parse(erc20ABI), to);
-
-		const calldata = erc20Contract.methods
-			.approve(
-				getSkylineNativeTokenWalletAddress(dto.originChain),
-				web3.utils.toHex(BigInt(dto.amount)),
-			)
-			.encodeABI();
-
-		approvalTx = {
-			from: dto.senderAddress,
-			to,
-			value: web3.utils.toHex(0),
-			data: calldata,
-		};
-	}
-
 	const to = getSkylineGatewayAddress(dto.originChain);
 	if (!to) {
 		throw new BadRequestException('Empty to address');
+	}
+
+	const approve = (
+		tokenAddress: string,
+		spender: string,
+		amount: bigint,
+	): EthTransactionResponseDto => ({
+		from: dto.senderAddress,
+		to: tokenAddress,
+		value: web3.utils.toHex(0),
+		data: new web3Obj.eth.Contract(JSON.parse(erc20ABI), tokenAddress).methods
+			.approve(spender, web3.utils.toHex(amount))
+			.encodeABI(),
+	});
+
+	const approvalTxs: EthTransactionResponseDto[] = [];
+
+	// Withdraw is not payable on a chain with a currency token: the gateway
+	// pulls the fees and the currency amount from the sender instead.
+	const originHasCurrencyToken = hasCurrencyToken(dto.originChain as ChainEnum);
+	if (originHasCurrencyToken) {
+		const currencyToken = getSkylineCurrencyTokenAddress(dto.originChain);
+		if (!currencyToken) {
+			throw new BadRequestException('Empty currency token address');
+		}
+
+		approvalTxs.push(approve(currencyToken, to, value));
+	}
+
+	if (!isCurrencyBridging && tokenInfo.lockUnlock) {
+		approvalTxs.push(
+			approve(
+				tokenInfo.chainSpecific,
+				getSkylineNativeTokenWalletAddress(dto.originChain),
+				BigInt(dto.amount),
+			),
+		);
 	}
 
 	const contract = new web3Obj.eth.Contract(JSON.parse(skylineGatewayABI), to);
@@ -419,12 +445,12 @@ const skylineEthBridgingTx = (
 		.encodeABI();
 
 	return {
-		approvalTx,
+		approvalTxs,
 		bridgingTx: {
 			ethTx: {
 				from: dto.senderAddress,
 				to,
-				value: web3.utils.toHex(value),
+				value: web3.utils.toHex(originHasCurrencyToken ? 0 : value),
 				data: calldata,
 			},
 			bridgingFee: web3.utils.toHex(bridgingFee),
@@ -459,6 +485,7 @@ const reactorEthBridgingTx = (
 		.encodeABI();
 
 	return {
+		approvalTxs: [],
 		bridgingTx: {
 			ethTx: {
 				from: dto.senderAddress,

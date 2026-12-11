@@ -130,6 +130,15 @@
 			"order": 9,
 			"category": "svm",
 			"symbol": "SOL"
+		},
+		{
+			"chain": "tempo",
+			"label": "Tempo",
+			"icon": "tempo.svg",
+			"color": "#00B4D8",
+			"order": 10,
+			"category": "evm",
+			"symbol": "USD"
 		}
 	]
 }
