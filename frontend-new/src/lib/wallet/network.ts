@@ -24,8 +24,8 @@ const TESTNET_SCROLL_NETWORK_ID = BigInt(534351);
 const MAINNET_SCROLL_NETWORK_ID = BigInt(534352);
 const TESTNET_UNICHAIN_NETWORK_ID = BigInt(1301);
 const MAINNET_UNICHAIN_NETWORK_ID = BigInt(130);
-export const TESTNET_TEMPO_NETWORK_ID = BigInt(42431);
-export const MAINNET_TEMPO_NETWORK_ID = BigInt(4217);
+const TESTNET_TEMPO_NETWORK_ID = BigInt(42431);
+const MAINNET_TEMPO_NETWORK_ID = BigInt(4217);
 
 type ChainData = {
   mainnet: { networkID: number | bigint; network: ApexBridgeNetwork };

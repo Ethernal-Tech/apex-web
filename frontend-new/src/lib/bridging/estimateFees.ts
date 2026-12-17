@@ -37,6 +37,8 @@ const ETH_LOCK_UNLOCK_FEE_MULTIPLIER = 1.5;
 export type BridgeFeeEstimate = {
   /** Network/wallet fee in source-chain smallest units. */
   userWalletFeeDfm: string | undefined;
+  /** False when the wallet fee is paid in a token other than the bridge currency. */
+  walletFeeInCurrency: boolean;
   /** User-facing reason the wallet fee estimation failed. */
   walletFeeError: string | undefined;
   /** Bridge tx fee in source-chain smallest units. */
@@ -159,6 +161,7 @@ function defaultFees(
 
   return {
     userWalletFeeDfm: undefined,
+    walletFeeInCurrency: true,
     walletFeeError: undefined,
     bridgeTxFeeDfm: useCurrencyMin ? minBridge : minBridgeToken,
     operationFeeDfm: minOp,
@@ -212,10 +215,14 @@ async function estimateEvmFees(
   destinationAddress: string,
   amountDfm: string,
   tokenID: number,
+  currencyToken: string | undefined,
 ): Promise<
   Pick<
     BridgeFeeEstimate,
-    "userWalletFeeDfm" | "bridgeTxFeeDfm" | "operationFeeDfm"
+    | "userWalletFeeDfm"
+    | "walletFeeInCurrency"
+    | "bridgeTxFeeDfm"
+    | "operationFeeDfm"
   >
 > {
   const dto = await prepareFeeTxDto(
@@ -237,16 +244,18 @@ async function estimateEvmFees(
 
   const { bridgingTx, approvalTxs } = feeResponse;
   let userWalletFeeDfm: string;
+  let walletFeeInCurrency = true;
 
   if (hasCurrencyToken(srcChain)) {
-    // approvals + the bridging tx + a possible fee token setup, paid in the
-    // fee token and counted against the stablecoin balance
-    userWalletFeeDfm = (
-      await estimateTempoWalletFee(
-        toChainEnum(srcChain),
-        approvalTxs.length + 2,
-      )
-    ).toString(10);
+    // paid in the account's fee token, which is not always the bridge currency
+    const tempoFee = await estimateTempoWalletFee(
+      toChainEnum(srcChain),
+      senderAddress,
+      currencyToken,
+      approvalTxs.length,
+    );
+    userWalletFeeDfm = tempoFee.fee.toString(10);
+    walletFeeInCurrency = tempoFee.paidInCurrency;
   } else if (approvalTxs.length > 0) {
     // The bridging tx cannot be estimated before its approvals are mined, so
     // its fee is a fixed estimate added to the approvals' fees.
@@ -267,6 +276,7 @@ async function estimateEvmFees(
 
   return {
     userWalletFeeDfm,
+    walletFeeInCurrency,
     bridgeTxFeeDfm: BigInt(bridgingTx.bridgingFee || "0").toString(10),
     operationFeeDfm: BigInt(bridgingTx.operationFee || "0").toString(10),
   };
@@ -393,6 +403,8 @@ export type EstimateBridgeFeesParams = {
   amountDisplay: string;
   tokenID: number;
   currencyID: number | undefined;
+  /** Gateway currency token of the source chain, set for chains without a native coin. */
+  currencyToken: string | undefined;
   /** Currency balance in dfm - used as EVM/Solana estimate amount when form amount empty. */
   currencyBalanceDfm: string;
 };
@@ -413,6 +425,7 @@ export async function estimateBridgeFees(
     amountDisplay,
     tokenID,
     currencyID,
+    currencyToken,
     currencyBalanceDfm,
   } = params;
 
@@ -518,6 +531,7 @@ export async function estimateBridgeFees(
         dest,
         amountDfm,
         tokenID,
+        currencyToken,
       );
       return { ...defaults, ...live };
     }

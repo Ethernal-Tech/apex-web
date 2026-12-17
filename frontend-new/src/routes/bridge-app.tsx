@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
+import { hasCurrencyToken } from "@/lib/tempo";
 import { useBridgeFees } from "@/hooks/use-bridge-fees";
 import { useReactorValidatorStatus } from "@/hooks/use-reactor-validator-status";
 import { usePausedChains } from "@/hooks/use-paused-chains";
@@ -1227,6 +1228,7 @@ function TransferForm({
     amountDisplay: amountLimitError ? "" : amount,
     tokenID: selectedToken?.tokenID,
     currencyID,
+    currencyToken: settings?.currencyTokens[source.id],
     currencyBalanceDfm,
   });
 
@@ -1338,13 +1340,17 @@ function TransferForm({
         maxTokenAmountAllowedToBridge:
           bridgingSettings?.maxTokenAmountAllowedToBridge || "0",
         changeMinUtxo,
-        userWalletFeeDfm: fees.userWalletFeeDfm || "0",
+        // a fee paid in another token does not reduce the currency balance
+        userWalletFeeDfm: fees.walletFeeInCurrency
+          ? fees.userWalletFeeDfm || "0"
+          : "0",
         bridgeTxFeeDfm: adjustedBridgeTxFeeDfm || "0",
         operationFeeDfm: fees.operationFeeDfm || "0",
       }),
     [
       fees.bridgingMode,
       fees.userWalletFeeDfm,
+      fees.walletFeeInCurrency,
       fees.operationFeeDfm,
       adjustedBridgeTxFeeDfm,
       bridgingModeInfo.bridgingMode,
@@ -1377,6 +1383,13 @@ function TransferForm({
     if (dfm === undefined) return `— ${feeTokenLabel}`;
     if (BigInt(dfm || "0") <= BigInt(0)) return `0 ${feeTokenLabel}`;
     return `${toFixedAmount(convertDfmToApex(dfm, source.id), 6)} ${feeTokenLabel}`;
+  };
+
+  // Tempo charges the wallet fee in a USD stablecoin, not always the bridge currency
+  const formatWalletFeeDfm = (dfm: string | undefined) => {
+    if (!hasCurrencyToken(source.id)) return formatFeeDfm(dfm);
+    if (dfm === undefined) return "—";
+    return `≈ $${toFixedAmount(convertDfmToApex(dfm, source.id), 6)}`;
   };
 
   const walletFeeLabel =
@@ -1801,7 +1814,7 @@ function TransferForm({
                   <FeeRow
                     label={walletFeeLabel}
                     hint={`This is the fee paid to process your transaction on the ${source.label} blockchain. Larger transactions have higher fees.`}
-                    value={formatFeeDfm(fees.userWalletFeeDfm)}
+                    value={formatWalletFeeDfm(fees.userWalletFeeDfm)}
                     loading={fees.loading}
                   />
                   <FeeRow

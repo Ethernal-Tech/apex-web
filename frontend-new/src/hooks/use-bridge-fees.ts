@@ -18,6 +18,8 @@ export type UseBridgeFeesArgs = {
   amountDisplay: string;
   tokenID: number | undefined;
   currencyID: number | undefined;
+  /** Gateway currency token of the source chain, set for chains without a native coin. */
+  currencyToken: string | undefined;
   currencyBalanceDfm: string;
 };
 
@@ -30,6 +32,7 @@ export type UseBridgeFeesResult = BridgeFeeEstimate & {
 
 const EMPTY: BridgeFeeEstimate = {
   userWalletFeeDfm: undefined,
+  walletFeeInCurrency: true,
   walletFeeError: undefined,
   bridgeTxFeeDfm: "0",
   operationFeeDfm: "0",
@@ -48,6 +51,7 @@ export function useBridgeFees(args: UseBridgeFeesArgs): UseBridgeFeesResult {
     amountDisplay,
     tokenID,
     currencyID,
+    currencyToken,
     currencyBalanceDfm,
   } = args;
 
@@ -81,6 +85,7 @@ export function useBridgeFees(args: UseBridgeFeesArgs): UseBridgeFeesResult {
         amountDisplay,
         tokenID,
         currencyID,
+        currencyToken,
         currencyBalanceDfm,
       }).then((result) => {
         if (reqId !== reqIdRef.current) return;
@@ -102,6 +107,7 @@ export function useBridgeFees(args: UseBridgeFeesArgs): UseBridgeFeesResult {
     amountDisplay,
     tokenID,
     currencyID,
+    currencyToken,
     currencyBalanceDfm,
     refreshNonce,
   ]);

@@ -269,7 +269,7 @@ function skylineAmountValidation(
   // 	}
   // }
 
-  // returns wei for evm chains
+  // returns the chain's own units (wei for 18-decimal evm chains)
   const minValueWei = convertInternalToChainUnits(
     BigInt(minValue || "0"),
     srcChain,

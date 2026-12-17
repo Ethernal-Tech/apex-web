@@ -127,35 +127,20 @@ const submitEvmTxAndWaitForReceipt = async (
   }
 };
 
-/**
- * Makes sure Tempo can charge the network fee before the first transaction of
- * a bridge request. When the account has no fee token preference and neither
- * fallback token can pay, the user first sets the bridge currency token as
- * the preference (that transaction is itself paid in the currency token).
- */
 // An account's first transaction costs about 271k gas on Tempo, more than an
 // approval or a withdraw; used per transaction where Tempo cannot estimate.
 const TEMPO_TX_GAS = BigInt(300_000);
 
-const ensureTempoFeeToken = async (
-  user: string,
-  currencyToken: string | undefined,
-  firstTx: Transaction,
-  txOpts: TxDetailsOptions,
-  updateLoadingState: (newState: UpdateSubmitLoadingState) => void,
-) => {
-  // Tempo rejects eth_estimateGas when no fee token can pay, so the check
-  // runs before any estimate, with a fixed gas limit and the current max fee.
-  const { maxFeePerGas } = await populateLondonTxDetails(
-    { ...firstTx, gas: TEMPO_TX_GAS },
-    txOpts,
-  );
-  const requiredFee = tempoRequiredFee(
-    TEMPO_TX_GAS,
-    BigInt(maxFeePerGas as any),
-  );
+/**
+ * The first transaction of a request is sent with its estimate scaled by
+ * `gasLimitPercMult`, and the node needs balance >= gas limit * max fee for
+ * it. The pre-check is sized for that limit, taking TEMPO_TX_GAS as the estimate.
+ */
+const tempoFirstTxGasLimit = (txOpts: TxDetailsOptions) =>
+  (TEMPO_TX_GAS * txOpts.gasLimitPercMult) / BigInt(100);
 
-  const result = await resolveTempoFeeToken(
+const resolveTempoFeeTokenFor = (user: string, requiredFee: bigint) =>
+  resolveTempoFeeToken(
     {
       userTokens: (account) =>
         evmWalletHandler.callContract<string>(
@@ -178,24 +163,42 @@ const ensureTempoFeeToken = async (
     requiredFee,
   );
 
+/**
+ * Makes sure Tempo can charge the network fee before the first transaction of
+ * a bridge request. When the account has no fee token preference and neither
+ * fallback token can pay, the user first sets the bridge currency token as
+ * the preference (that transaction is itself paid in the currency token).
+ */
+const ensureTempoFeeToken = async (
+  user: string,
+  currencyToken: string | undefined,
+  txOpts: TxDetailsOptions,
+  updateLoadingState: (newState: UpdateSubmitLoadingState) => void,
+) => {
+  // Tempo rejects eth_estimateGas when no fee token can pay, so the check
+  // runs before any estimate, with a fixed gas limit and the current max fee.
+  const { maxFeePerGas } = await populateLondonTxDetails({}, txOpts);
+  const result = await resolveTempoFeeTokenFor(
+    user,
+    tempoRequiredFee(tempoFirstTxGasLimit(txOpts), BigInt(maxFeePerGas as any)),
+  );
+
   if (result.kind === "ok") return;
 
+  // expected user conditions, not worth reporting to Sentry
   if (result.kind === "insufficient") {
-    captureAndThrowError(
+    throw new Error(
       `Your Tempo fee token ${result.token} cannot pay the network fee (need ≈ $${formatFeeTokenAmount(result.requiredFee)}). Top it up and try again.`,
-      "submitTx.ts",
-      "ensureTempoFeeToken",
     );
   }
 
   if (!currencyToken) {
-    captureAndThrowError(
+    throw new Error(
       "No stablecoin to pay the network fee, and the bridge currency token is unknown.",
-      "submitTx.ts",
-      "ensureTempoFeeToken",
     );
   }
 
+  // a fixed gas limit: estimating would be rejected, as no fee token can pay
   const setUserTokenTx = await populateTxDetailsWithRetry(
     {
       from: user,
@@ -207,13 +210,15 @@ const ensureTempoFeeToken = async (
         "setUserToken",
         [currencyToken],
       ),
+      gas: TEMPO_TX_GAS,
     },
     TxTypeEnum.London,
     txOpts,
   );
 
   updateLoadingState({
-    content: "Setting the bridge stablecoin as your Tempo network fee token...",
+    content:
+      "Setting the bridge stablecoin as your Tempo network fee token. This is a permanent preference of your account; confirm it in your wallet...",
   });
 
   const receipt = await evmWalletHandler.submitTx(setUserTokenTx);
@@ -321,7 +326,6 @@ export const signAndSubmitEthTx = async (
     await ensureTempoFeeToken(
       values.senderAddress,
       currencyToken,
-      approvalTxs[0] ?? createResponse.bridgingTx.ethTx,
       txOpts,
       updateLoadingState,
     );
@@ -670,22 +674,36 @@ const populateLondonTxDetails = async (
 };
 
 /**
- * Upper bound of the network fee for `txCount` Tempo transactions, in the
- * fee token's 6-decimal units. Tempo rejects eth_estimateGas while no fee
- * token can pay, so this uses a fixed gas limit per transaction.
+ * Upper bound of the network fee of a Tempo bridge request, in the fee token's
+ * 6-decimal units: the approvals, the bridging tx and, only when no fee token
+ * can pay yet, the setUserToken tx. Tempo rejects eth_estimateGas while no fee
+ * token can pay, so each tx uses a fixed gas limit. `paidInCurrency` tells
+ * whether the fee is charged in the bridge currency token (the account's
+ * preference, or the one it is about to set).
  */
 export const estimateTempoWalletFee = async (
   chain: ChainEnum,
-  txCount: number,
-): Promise<bigint> => {
-  const { maxFeePerGas } = await populateLondonTxDetails(
-    {},
-    getTxDetailsOptions(chain),
+  user: string,
+  currencyToken: string | undefined,
+  approvalCount: number,
+): Promise<{ fee: bigint; paidInCurrency: boolean }> => {
+  const txOpts = getTxDetailsOptions(chain);
+  const { maxFeePerGas } = await populateLondonTxDetails({}, txOpts);
+  const maxFee = BigInt(maxFeePerGas as any);
+
+  const result = await resolveTempoFeeTokenFor(
+    user,
+    tempoRequiredFee(tempoFirstTxGasLimit(txOpts), maxFee),
   );
-  return tempoRequiredFee(
-    TEMPO_TX_GAS * BigInt(txCount),
-    BigInt(maxFeePerGas as any),
-  );
+  const needsSetUserToken = result.kind === "needsSetUserToken";
+  const txCount = approvalCount + 1 + (needsSetUserToken ? 1 : 0);
+
+  return {
+    fee: tempoRequiredFee(TEMPO_TX_GAS * BigInt(txCount), maxFee),
+    paidInCurrency:
+      needsSetUserToken ||
+      result.token.toLowerCase() === currencyToken?.toLowerCase(),
+  };
 };
 
 export const estimateEthTxFee = async (

@@ -19,9 +19,6 @@ export const TEMPO_FALLBACK_FEE_TOKENS = [
   "0x20c0000000000000000000006a37da5c996874be",
 ] as const;
 
-/** Tempo fee tokens are USD stablecoins with 6 decimals. */
-export const TEMPO_FEE_TOKEN_DECIMALS = 6;
-
 /**
  * True for a chain that has no native coin: the bridge currency is an ERC20
  * pulled by the Gateway and gas is paid in a fee token (Tempo).
