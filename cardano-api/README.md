@@ -242,7 +242,11 @@ Durations are in nanoseconds.
   values and can be overridden with `txProviderEndpoint` and `trackedProgram`.
 - EVM logs are tracked with zero confirmations. Every `rescanInterval` (and after each restart) blocks after the safe
   block (`finalized`, or latest - `rescanNumBlockConfirmations`) are read again, so txs moved by reorgs are not missed.
-- `chainIDsConfigPath` points to the same chain IDs file apex-bridge uses (`{"chainIDs": [...]}`).
+- `chainIDsConfigPath` points to the same chain IDs file apex-bridge uses (`{"chainIDs": [...]}`). With Tempo
+  enabled (`--tempo-is-enabled` in `generate-configs skyline`) it must contain `tempo` (chain ID number 13).
+- Tempo amounts have 6 decimals, like Cardano, while other EVM chains have 18. The decimals per chain are defined in
+  `common.ChainDecimals`; the oracle returns Tempo's bridging settings (minimum fee and amounts) in those 6-decimal
+  units.
 - Output of block syncers and event trackers is written to `<chainID>-indexer.log` next to the main log file
   (same as in apex-bridge). Its level can be set with `indexer.logLevel` (hclog levels, e.g. `3` for info);
   by default the app log level is used. Newly indexed txs and tracker restarts are logged to the main log.

@@ -66,5 +66,5 @@ func TestChainAmountToDfmCeil(t *testing.T) {
 	}
 
 	wei, _ := new(big.Int).SetString("123456789012345678", 10)
-	require.Equal(t, WeiToDfmCeil(wei), ChainAmountToDfmCeil(wei, WeiDecimals))
+	require.Equal(t, "123457", ChainAmountToDfmCeil(wei, WeiDecimals).String())
 }

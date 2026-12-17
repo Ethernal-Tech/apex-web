@@ -224,19 +224,6 @@ func WeiToDfm(wei *big.Int) *big.Int {
 	return dfm
 }
 
-func WeiToDfmCeil(wei *big.Int) *big.Int {
-	dfm := new(big.Int).Set(wei)
-	base := big.NewInt(10)
-	mod := new(big.Int)
-	dfm.DivMod(dfm, base.Exp(base, big.NewInt(WeiDecimals-DfmDecimals), nil), mod)
-
-	if mod.BitLen() > 0 { // for zero big.Int BitLen() == 0
-		dfm.Add(dfm, big.NewInt(1))
-	}
-
-	return dfm
-}
-
 func DfmToWei(dfm *big.Int) *big.Int {
 	wei := new(big.Int).Set(dfm)
 	base := big.NewInt(10)

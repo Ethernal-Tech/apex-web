@@ -195,11 +195,11 @@ func tokenRepresentationForChainID(chainID string) (tokenRepresentation, error) 
 		return 0, fmt.Errorf("unknown chain id: %q", chainID)
 	}
 
-	switch common.ChainDecimals(chainID) {
-	case common.DfmDecimals:
-		return tokenRepDfm, nil
-	case common.SolanaDecimals:
+	switch {
+	case common.IsSolanaChainID(chainID):
 		return tokenRepLamports, nil
+	case common.ChainDecimals(chainID) == common.DfmDecimals: // Cardano chains and Tempo
+		return tokenRepDfm, nil
 	default:
 		return tokenRepWei, nil
 	}
