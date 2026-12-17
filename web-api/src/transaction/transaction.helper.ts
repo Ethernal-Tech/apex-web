@@ -201,7 +201,7 @@ export const createEthBridgingTx = (
 			BigInt(bridgingSettings.minColCoinsAllowedToBridge[dto.destinationChain]),
 			destChain,
 			originChain,
-		); //TODO: check if this is correct
+		);
 	} else if (isCardanoChain(destChain) && isWrappedCurrencyBridging) {
 		minValue = rescaleMinAmount(
 			BigInt(bridgingSettings.minUtxoChainValue[dto.destinationChain]),

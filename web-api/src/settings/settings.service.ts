@@ -434,15 +434,21 @@ export class SettingsService {
 		}
 	}
 
-	/** Chains whose gateway was last read as paused. Unknown counts as available. */
+	/**
+	 * Chains whose gateway was last read as paused, and those whose paused state
+	 * was never read successfully, which stay unavailable until the first read.
+	 */
 	getPausedChains(): ChainApexBridgeEnum[] {
-		return [...this.chainPaused.entries()]
-			.filter(([, paused]) => paused)
-			.map(([chain]) => chain);
+		return Object.values(ChainApexBridgeEnum).filter((chain) =>
+			this.isChainPaused(chain),
+		);
 	}
 
 	isChainPaused(chain: ChainEnum): boolean {
-		return this.chainPaused.get(chain as ChainApexBridgeEnum) === true;
+		return (
+			hasCurrencyToken(chain) &&
+			this.chainPaused.get(chain as ChainApexBridgeEnum) !== false
+		);
 	}
 
 	@Cron('*/30 * * * * *', { name: 'updateRouteState' })
@@ -478,7 +484,7 @@ export class SettingsService {
 				try {
 					this.chainPaused.set(chain, await readGatewayPaused(rpcUrl, gateway));
 				} catch (error) {
-					Logger.error(
+					Logger.warn(
 						`Failed to read paused state of ${chain}, keeping the last value: ${error}`,
 					);
 				}

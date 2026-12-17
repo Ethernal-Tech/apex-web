@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import { ChainApexBridgeEnum } from 'src/common/enum';
 import { SettingsService } from './settings.service';
 import { readGatewayPaused } from './gatewayAddresses.helper';
@@ -29,9 +30,14 @@ describe('SettingsService route state', () => {
 		);
 	});
 
-	it('is empty and available before anything was read', () => {
-		expect(service.getPausedChains()).toEqual([]);
-		expect(service.isChainPaused(ChainApexBridgeEnum.Tempo)).toBe(false);
+	it('reports a chain with a currency token as paused before anything was read', () => {
+		expect(service.getPausedChains()).toEqual([ChainApexBridgeEnum.Tempo]);
+		expect(service.isChainPaused(ChainApexBridgeEnum.Tempo)).toBe(true);
+	});
+
+	it('never reports a chain without a currency token as paused', () => {
+		expect(service.isChainPaused(ChainApexBridgeEnum.Nexus)).toBe(false);
+		expect(service.getPausedChains()).not.toContain(ChainApexBridgeEnum.Nexus);
 	});
 
 	it('maps paused() true and false to the paused chains', async () => {
@@ -60,10 +66,44 @@ describe('SettingsService route state', () => {
 		expect(service.getPausedChains()).toEqual([ChainApexBridgeEnum.Tempo]);
 	});
 
-	it('treats a chain that was never read as available when the read fails', async () => {
+	it('keeps a chain that was never read successfully paused when the read fails', async () => {
 		readPaused.mockRejectedValueOnce(new Error('rpc down'));
 		await service.updateRouteState();
 
+		expect(service.getPausedChains()).toEqual([ChainApexBridgeEnum.Tempo]);
+		expect(service.isChainPaused(ChainApexBridgeEnum.Tempo)).toBe(true);
+	});
+
+	it('becomes available on the first successful read of an unpaused gateway', async () => {
+		readPaused.mockRejectedValueOnce(new Error('rpc down'));
+		await service.updateRouteState();
+
+		readPaused.mockResolvedValueOnce(false);
+		await service.updateRouteState();
+
 		expect(service.getPausedChains()).toEqual([]);
+		expect(service.isChainPaused(ChainApexBridgeEnum.Tempo)).toBe(false);
+	});
+
+	it('keeps an available chain available when a later read fails', async () => {
+		readPaused.mockResolvedValueOnce(false);
+		await service.updateRouteState();
+
+		readPaused.mockRejectedValueOnce(new Error('rpc down'));
+		await service.updateRouteState();
+
+		expect(service.isChainPaused(ChainApexBridgeEnum.Tempo)).toBe(false);
+	});
+
+	it('logs a failed read at warn', async () => {
+		const warn = jest.spyOn(Logger, 'warn').mockImplementation();
+		readPaused.mockRejectedValueOnce(new Error('rpc down'));
+
+		await service.updateRouteState();
+
+		expect(warn).toHaveBeenCalledWith(
+			expect.stringContaining('Failed to read paused state of tempo'),
+		);
+		warn.mockRestore();
 	});
 });

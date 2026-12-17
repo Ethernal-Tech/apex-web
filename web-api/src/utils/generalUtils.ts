@@ -3,7 +3,7 @@ import { BridgingModeEnum, ChainEnum } from 'src/common/enum';
 import Web3 from 'web3';
 import { Numbers } from 'web3-types';
 import { EtherUnits } from 'web3-utils';
-import { isCardanoChain, isEvmChain, isSolanaChain } from './chainUtils';
+import { isCardanoChain, isSolanaChain } from './chainUtils';
 import { getAppConfig } from 'src/appConfig/appConfig';
 
 const DEFAULT_RETRY_DELAY_MS = 1000;
@@ -119,7 +119,7 @@ export const hasCurrencyToken = (chain: ChainEnum): boolean =>
  * that knows them.
  */
 export const currencyDecimals = (chain: ChainEnum): number => {
-	if (isCardanoChain(chain) || hasCurrencyToken(chain)) {
+	if (isCardanoChain(chain) || chain === ChainEnum.Tempo) {
 		return 6;
 	}
 	if (isSolanaChain(chain)) {
@@ -146,12 +146,8 @@ export const rescaleMinAmount = (
 	return (amount + divisor - BigInt(1)) / divisor;
 };
 
-// An EVM chain whose currency has 6 decimals is converted like Cardano's.
-const isSixDecimalEvmChain = (chain: ChainEnum): boolean =>
-	isEvmChain(chain) && currencyDecimals(chain) === 6;
-
 export const convertWeiToDfmByChain = (wei: Numbers, chain: ChainEnum) => {
-	if (isCardanoChain(chain) || isSixDecimalEvmChain(chain)) {
+	if (currencyDecimals(chain) === 6) {
 		return convertWeiToDfm(wei);
 	} else if (isSolanaChain(chain)) {
 		return convertWeiToLamports(wei);
@@ -161,7 +157,7 @@ export const convertWeiToDfmByChain = (wei: Numbers, chain: ChainEnum) => {
 };
 
 export const convertDfmToWeiByChain = (dfm: Numbers, chain: ChainEnum) => {
-	if (isCardanoChain(chain) || isSixDecimalEvmChain(chain)) {
+	if (currencyDecimals(chain) === 6) {
 		return convertDfmToWei(dfm);
 	} else if (isSolanaChain(chain)) {
 		return convertLamportsToWei(dfm);
