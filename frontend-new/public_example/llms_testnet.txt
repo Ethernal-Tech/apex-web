@@ -43,7 +43,7 @@ These are the chain IDs the API recognises. A chain being listed here does **not
 | `tempo`     | EVM     | Tempo Moderato testnet             |
 | `solana`    | SVM     | Solana devnet                      |
 
-> **Note:** `tempo` is an EVM chain (EVM chain ID `42431`) with **no native coin**. Its currency is a 6-decimal TIP-20 stablecoin whose address is `currencyTokens.tempo` in `GET /settings`, and network fees are paid in a USD stablecoin, not in a native coin. See "Tempo specifics" under the EVM response.
+> **Note:** `tempo` is an EVM chain (EVM chain ID `42431`) with **no native coin**. Its currency is a 6-decimal TIP-20 stablecoin whose address is `currencyTokens.tempo` in `GET /settings`; it only pays the bridging and operation fees and is never bridged. The asset bridged to and from `tempo` is AP3X: AP3X on another chain arrives as tAP3X, a 6-decimal token the bridge mints on Tempo, and tAP3X bridged back is burned. Network fees are paid in a USD stablecoin, not in a native coin. See "Tempo specifics" under the EVM response.
 
 > **Note:** `prime` and `vector` are Apex Fusion chains that use Cardano-style UTXO addresses (e.g. `addr_test1...`) and lovelace denomination — treat them as UTXO chains, not EVM. Use `POST /transaction/createCardano` for them.
 
@@ -418,7 +418,7 @@ Optional fields (omit to use API-calculated defaults):
 - If `approvalTxs` is **empty**: only `bridgingTx.ethTx` needs to be signed. `approvalTxs` only tells you which approvals are needed — it does **not** tell you the token type. Native currency never needs one, and some ERC-20 tokens (e.g. xADA on Nexus) don't either. Determine the token type from `chainSpecific`.
 
 **Tempo specifics** (`originChain` is `tempo`):
-- There is no native coin, so `bridgingTx.ethTx.value` is always `0x0`. The bridge contract pulls `bridgingFee + operationFee` (plus the amount when bridging the currency) from the currency token, so `approvalTxs` always starts with an approval of the currency token (`currencyTokens.tempo` in `GET /settings`). A wrapped token adds a second approval.
+- There is no native coin, so `bridgingTx.ethTx.value` is always `0x0`. The bridge contract pulls `bridgingFee + operationFee` from the currency token, so `approvalTxs` always has an approval of the currency token (`currencyTokens.tempo` in `GET /settings`). tAP3X needs no approval of its own: the bridge burns it from the sender.
 - Amounts and fees are in **6 decimals** (1 USD = 1,000,000), including `minValueToBridge` and the fees in the build response.
 - Network fees are paid in a USD stablecoin chosen through the Tempo FeeManager, not in a native coin. When the sender holds no usable fee token, `eth_estimateGas` fails with `insufficient funds for gas * price + value`; tell the user to fund the address with a Tempo stablecoin.
 - A route that touches `tempo` can be paused by the bridge. `GET /settings/routeState` returns `{ "pausedChains": [...] }`; if `originChain` or `destinationChain` is listed, stop and tell the user that bridging is paused, and the build endpoint answers `400` in that case.
@@ -944,7 +944,7 @@ Agent collects (if not provided):
 4. **Validate the amount** against the selected mode's limits before calling the build endpoint: `minValueToBridge` / `maxAmountAllowedToBridge` for the native currency, `minColCoinsAllowedToBridge` / `maxTokenAmountAllowedToBridge` for other tokens. All values are in the smallest unit. Treat the build endpoint's `400` as the final word and show its reason.
 5. **Source chain type selects the endpoint.** `cardano`, `prime`, `vector` → `createCardano`; `solana` → `createSolana`; all EVM chains → `createEth`.
 6. **Handle the approvals.** If `approvalTxs` is non-empty, the user signs each approval in array order, and the agent confirms each one on-chain, before the bridge tx. `approvalTxs` only says which approvals are needed — determine the token type from `chainSpecific`, not from `approvalTxs`.
-7. **Convert amounts correctly.** Native currency: UTXO chains 6 decimals, EVM 18 (Tempo currency 6), SOL 9. A wrapped token keeps the decimals of the currency it wraps (e.g. cAP3X = 6). Use integer arithmetic only.
+7. **Convert amounts correctly.** Native currency: UTXO chains 6 decimals, EVM 18 (Tempo currency 6), SOL 9. A wrapped token keeps the decimals of the currency it wraps (e.g. cAP3X = 6, tAP3X = 6). Use integer arithmetic only.
 8. **Check the balance before building and again before signing.** Use `GET /balance`. If the sender can't cover the amount + `bridgingFee` + `operationFee` + network fees, stop and report the shortfall per currency.
 9. **Broadcast on behalf of the user for every chain type.** EVM via `eth_sendRawTransaction`, UTXO via Ogmios `submitTransaction`, Solana via `sendTransaction`. Then confirm it and track the bridge to completion (Phase 4) — no further input needed from the user. If an RPC or Ogmios URL is not listed, ask the user for it before proceeding.
 10. **For UTXO signing: decode, don't guess.** Decode the returned CBOR. A 4-element array is a full transaction; a map is a witness set. For a witness set, merge its vkey witnesses into the original `txRaw`'s witness set, keep the original body bytes, and proceed without further prompting.
