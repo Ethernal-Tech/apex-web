@@ -419,7 +419,7 @@ Optional fields (omit to use API-calculated defaults):
 
 **Tempo specifics** (`originChain` is `tempo`):
 - There is no native coin, so `bridgingTx.ethTx.value` is always `0x0`. The bridge contract pulls `bridgingFee + operationFee` from the currency token, so `approvalTxs` always has an approval of the currency token (`currencyTokens.tempo` in `GET /settings`). tAP3X needs no approval of its own: the bridge burns it from the sender.
-- Amounts and fees are in **6 decimals** (1 USD = 1,000,000), including `minValueToBridge` and the fees in the build response.
+- Amounts and fees are in **6 decimals** (1 tAP3X = 1,000,000 for the amount, 1 USD of the currency = 1,000,000 for the fees), including `minValueToBridge` and the fees in the build response.
 - Network fees are paid in a USD stablecoin chosen through the Tempo FeeManager, not in a native coin. When the sender holds no usable fee token, `eth_estimateGas` fails with `insufficient funds for gas * price + value`; tell the user to fund the address with a Tempo stablecoin.
 - A route that touches `tempo` can be paused by the bridge. `GET /settings/routeState` returns `{ "pausedChains": [...] }`; if `originChain` or `destinationChain` is listed, stop and tell the user that bridging is paused, and the build endpoint answers `400` in that case.
 
