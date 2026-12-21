@@ -99,7 +99,7 @@ const TRACKED_TOKEN_CATALOG = {
 	},
 	USD: {
 		symbol: 'USD',
-		aliases: ['PATHUSD'],
+		aliases: ['OUSD'],
 		fixedUsd: 1,
 		ids: {},
 	},
