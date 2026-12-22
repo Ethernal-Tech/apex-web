@@ -43,7 +43,7 @@ These are the chain IDs the API recognises. A chain being listed here does **not
 | `tempo`     | EVM     | Tempo Moderato testnet             |
 | `solana`    | SVM     | Solana devnet                      |
 
-> **Note:** `tempo` is an EVM chain (EVM chain ID `42431`) with **no native coin**. Its currency is a 6-decimal TIP-20 stablecoin whose address is `currencyTokens.tempo` in `GET /settings`; it only pays the bridging and operation fees and is never bridged. The asset bridged to and from `tempo` is AP3X: AP3X on another chain arrives as tAP3X, a 6-decimal token the bridge mints on Tempo, and tAP3X bridged back is burned. Network fees are paid in a USD stablecoin, not in a native coin. See "Tempo specifics" under the EVM response.
+> **Note:** `tempo` is an EVM chain (EVM chain ID `42431`) with **no native coin**. Its currency is a 6-decimal TIP-20 stablecoin whose address is `currencyTokens.tempo` in `GET /settings`; it pays the bridging and operation fees and is currently not bridged itself (the token pairs in `GET /settings` list what can be bridged). The asset bridged to and from `tempo` today is AP3X: AP3X on another chain arrives as tAP3X, a 6-decimal token the bridge mints on Tempo, and tAP3X bridged back is burned. Network fees are paid in a USD stablecoin, not in a native coin. See "Tempo specifics" under the EVM response.
 
 > **Note:** `prime` and `vector` are Apex Fusion chains that use Cardano-style UTXO addresses (e.g. `addr_test1...`) and lovelace denomination — treat them as UTXO chains, not EVM. Use `POST /transaction/createCardano` for them.
 
@@ -418,7 +418,7 @@ Optional fields (omit to use API-calculated defaults):
 - If `approvalTxs` is **empty**: only `bridgingTx.ethTx` needs to be signed. `approvalTxs` only tells you which approvals are needed — it does **not** tell you the token type. Native currency never needs one, and some ERC-20 tokens (e.g. xADA on Nexus) don't either. Determine the token type from `chainSpecific`.
 
 **Tempo specifics** (`originChain` is `tempo`):
-- There is no native coin, so `bridgingTx.ethTx.value` is always `0x0`. The bridge contract pulls `bridgingFee + operationFee` from the currency token, so `approvalTxs` always has an approval of the currency token (`currencyTokens.tempo` in `GET /settings`). tAP3X needs no approval of its own: the bridge burns it from the sender.
+- There is no native coin, so `bridgingTx.ethTx.value` is always `0x0`. The bridge contract pulls `bridgingFee + operationFee` from the currency token (plus the amount, if the bridged token is the currency itself), so `approvalTxs` always has an approval of the currency token (`currencyTokens.tempo` in `GET /settings`). tAP3X needs no approval of its own: the bridge burns it from the sender.
 - Amounts and fees are in **6 decimals** (1 tAP3X = 1,000,000 for the amount, 1 USD of the currency = 1,000,000 for the fees), including `minValueToBridge` and the fees in the build response.
 - Network fees are paid in a USD stablecoin chosen through the Tempo FeeManager, not in a native coin. When the sender holds no usable fee token, `eth_estimateGas` fails with `insufficient funds for gas * price + value`; tell the user to fund the address with a Tempo stablecoin.
 - A route that touches `tempo` can be paused by the bridge. `GET /settings/routeState` returns `{ "pausedChains": [...] }`; if `originChain` or `destinationChain` is listed, stop and tell the user that bridging is paused, and the build endpoint answers `400` in that case.
