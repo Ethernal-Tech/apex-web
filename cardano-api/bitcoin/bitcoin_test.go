@@ -4,10 +4,12 @@ import (
 	"bytes"
 	"encoding/base64"
 	"encoding/hex"
+	"strings"
 	"testing"
 
 	btccommon "github.com/Ethernal-Tech/bitcoin-infrastructure/common"
 	btcsendtx "github.com/Ethernal-Tech/bitcoin-infrastructure/sendtx"
+	btcwallet "github.com/Ethernal-Tech/bitcoin-infrastructure/wallet"
 	"github.com/Ethernal-Tech/cardano-api/common"
 	"github.com/btcsuite/btcd/address/v2"
 	"github.com/btcsuite/btcd/btcec/v2"
@@ -125,6 +127,15 @@ func TestValidatePayout(t *testing.T) {
 	require.NoError(t, ValidatePayout(addr, 294, btccommon.NetworkTestnet4))
 	require.Error(t, ValidatePayout(addr, 293, btccommon.NetworkTestnet4))
 	require.Error(t, ValidatePayout(addr, 1000, btccommon.NetworkMainnet))
+
+	require.NoError(t, ValidatePayout(strings.ToUpper(addr), 1000, btccommon.NetworkTestnet4))
+
+	// the same key hash as witness version 1: the decoder takes it for addr
+	const otherVersion = "tb1pw508d6qejxtdg4y5r3zarvary0c5xw7kcr49c0"
+
+	_, err := btcwallet.PkScriptFromAddress(otherVersion, btccommon.NetworkTestnet4)
+	require.NoError(t, err)
+	require.ErrorContains(t, ValidatePayout(otherVersion, 1000, btccommon.NetworkTestnet4), "not in canonical form")
 }
 
 func TestExtractSignedTx(t *testing.T) {
