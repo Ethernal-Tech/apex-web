@@ -550,3 +550,17 @@ func TestBitcoinGetBalance(t *testing.T) {
 		require.Equal(t, http.StatusBadRequest, status, query)
 	}
 }
+
+// AD-1284: an unknown source chain got two JSON responses, one after the other. callHandler fails on that.
+func TestBridgingTx_UnknownCurrencyIsAnsweredOnce(t *testing.T) {
+	bt := newBtcControllerTest(t)
+	body := commonRequest.CreateBridgingTxRequest{SourceChainID: "unknown"}
+
+	for name, handler := range map[string]http.HandlerFunc{
+		"fee": bt.tx.getBridgingTxFee, "create": bt.tx.createBridgingTx,
+	} {
+		code, _, text := callHandler[map[string]any](t, handler, "/"+name, body)
+		require.Equal(t, http.StatusBadRequest, code, name)
+		require.Contains(t, text, "validation error", name)
+	}
+}
