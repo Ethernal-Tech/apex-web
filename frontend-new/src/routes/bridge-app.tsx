@@ -1436,12 +1436,14 @@ function TransferForm({
     }
   };
 
+  const amountDecimals = transferDecimals(source.id, destination.id);
+
   const setMax = () => {
     if (maxSendable <= BigInt(0)) return;
     setAmount(
       toFixedFloor(
         convertDfmToApex(maxSendable.toString(10), source.id),
-        transferDecimals(source.id, destination.id),
+        amountDecimals,
       ),
     );
   };
@@ -1776,10 +1778,10 @@ function TransferForm({
                   onChange={(e) => {
                     const next = e.target.value.replace(/[^0-9.]/g, "");
                     const [, right] = next.split(".");
-                    if (right && right.length > 6) return;
+                    if (right && right.length > amountDecimals) return;
                     setAmount(next);
                   }}
-                  placeholder="0.000000"
+                  placeholder={(0).toFixed(amountDecimals)}
                   inputMode="decimal"
                   disabled={isProcessing}
                   className="w-full bg-transparent font-display text-2xl text-foreground placeholder:text-muted-foreground/50 focus:outline-none disabled:opacity-60"

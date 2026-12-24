@@ -2491,6 +2491,11 @@ export class CreateBitcoinTransactionDto extends CreateTransactionDto implements
 
     constructor(data?: ICreateBitcoinTransactionDto) {
         super(data);
+        // the fields of this class are initialized after super() has set them
+        if (data) {
+            this.senderPublicKey = data.senderPublicKey;
+            this.skipUtxos = data.skipUtxos;
+        }
     }
 
     init(_data?: any) {

@@ -619,25 +619,27 @@ export async function estimateBridgeFees(
     }
 
     if (isBitcoinChain(srcChain)) {
+      const estimate = (dfm: string) =>
+        estimateBitcoinFees(
+          settings,
+          srcChain,
+          dstChain,
+          senderAddress,
+          dest,
+          dfm,
+          tokenID,
+        );
+      const probe = bitcoinFeeProbeAmount(
+        settings,
+        srcChain,
+        dstChain,
+        tokenID,
+        roughMax,
+      );
+
       if (!amount) {
         try {
-          const probe = bitcoinFeeProbeAmount(
-            settings,
-            srcChain,
-            dstChain,
-            tokenID,
-            roughMax,
-          );
-          const live = await estimateBitcoinFees(
-            settings,
-            srcChain,
-            dstChain,
-            senderAddress,
-            dest,
-            probe,
-            tokenID,
-          );
-          return { ...defaults, ...live };
+          return { ...defaults, ...(await estimate(probe)) };
         } catch (e) {
           // the user entered no amount yet, so there is nothing to correct
           console.log("no fee estimate for the bitcoin balance", e);
@@ -645,16 +647,17 @@ export async function estimateBridgeFees(
         }
       }
 
-      const live = await estimateBitcoinFees(
-        settings,
-        srcChain,
-        dstChain,
-        senderAddress,
-        dest,
-        amountDfm,
-        tokenID,
-      );
-      return { ...defaults, ...live };
+      try {
+        return { ...defaults, ...(await estimate(amountDfm)) };
+      } catch (e) {
+        // No deposit can be built that leaves nothing for the network fee. The
+        // form says so itself, and needs the fee for its "Max" button.
+        if (BigInt(amountDfm) <= BigInt(probe)) throw e;
+        const live = await estimate(probe).catch(() => undefined);
+        const max = roughMax - BigInt(live?.userWalletFeeDfm ?? "0");
+        if (!live || BigInt(amountDfm) <= max) throw e;
+        return { ...defaults, ...live };
+      }
     }
 
     return defaults;
