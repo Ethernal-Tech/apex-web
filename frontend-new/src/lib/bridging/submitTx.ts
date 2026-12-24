@@ -333,10 +333,11 @@ export const BITCOIN_SUBMIT_UNKNOWN_MESSAGE =
 
 /**
  * Broadcasting the same tx again is not an error, so a lost answer is asked for
- * again: without it the user could pay a deposit twice.
+ * again: without it the user could pay a deposit twice. Only a 400 is a refusal,
+ * and only if no earlier try may have been broadcast.
  */
 const submitBitcoinTx = async (psbt: string): Promise<string> => {
-  let refused = false;
+  let mayBeSent = false;
 
   const response = await tryCatchJsonByAction(
     () =>
@@ -345,9 +346,10 @@ const submitBitcoinTx = async (psbt: string): Promise<string> => {
         BITCOIN_SUBMIT_TRIES,
         shortRetryOptions.waitTime,
         (e) => {
-          refused =
+          const refused =
             ApiException.isApiException(e) &&
             (e as ApiException).status === 400;
+          mayBeSent ||= !refused;
           return !refused;
         },
       ),
@@ -355,7 +357,7 @@ const submitBitcoinTx = async (psbt: string): Promise<string> => {
   );
   if (response instanceof ErrorResponse) {
     captureAndThrowError(
-      refused ? response.err : BITCOIN_SUBMIT_UNKNOWN_MESSAGE,
+      mayBeSent ? BITCOIN_SUBMIT_UNKNOWN_MESSAGE : response.err,
       "submitTx.ts",
       "submitBitcoinTx",
     );

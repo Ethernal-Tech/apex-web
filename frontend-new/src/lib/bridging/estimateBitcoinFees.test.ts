@@ -107,3 +107,21 @@ describe("fees of a Bitcoin deposit", () => {
     expect(amounts()).toEqual(["100000"]);
   });
 });
+
+describe("fees of a payout to Bitcoin", () => {
+  it("are the minimum, without an error, until there is an amount", async () => {
+    await expect(
+      estimateBridgeFees({
+        settings,
+        srcChain: "nexus",
+        dstChain: "bitcoin",
+        senderAddress: "0x8F371EeFe210ad18a2Ce45d51B48E56aBa1a58A9",
+        destinationAddress: SENDER,
+        amountDisplay: "",
+        tokenID: 21,
+        currencyID: 1,
+        currencyBalanceDfm: "1234567890123456789",
+      }),
+    ).resolves.toMatchObject({ walletFeeError: undefined });
+  });
+});

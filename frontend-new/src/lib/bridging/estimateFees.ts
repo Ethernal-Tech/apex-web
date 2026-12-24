@@ -579,6 +579,12 @@ export async function estimateBridgeFees(
       return { ...defaults, ...live };
     }
 
+    // The estimate without an amount uses the currency balance, which is not an
+    // amount of wrapped bitcoin the bridge accepts.
+    if (!amount && isBitcoinChain(dstChain)) {
+      return defaults;
+    }
+
     const bridgeFee = BigInt(defaults.bridgeTxFeeDfm || "0");
     const opFee = BigInt(defaults.operationFeeDfm || "0");
     const roughMax = BigInt(currencyBalanceDfm || "0") - bridgeFee - opFee;

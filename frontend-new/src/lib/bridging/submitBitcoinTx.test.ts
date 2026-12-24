@@ -95,6 +95,25 @@ describe("signAndSubmitBitcoinTx", () => {
     expect(submit).toHaveBeenCalledTimes(1);
   });
 
+  it.each([
+    ["a lost answer", new TypeError("Failed to fetch")],
+    ["a 502", new ApiException("Bad Gateway", 502, "{}", {}, null)],
+  ])("does not call it refused after %s", async (_, first) => {
+    submit
+      .mockRejectedValueOnce(first)
+      .mockRejectedValue(
+        new ApiException(
+          "Bad Request",
+          400,
+          JSON.stringify({ message: "funds are already spent" }),
+          {},
+          null,
+        ),
+      );
+    await expect(run()).rejects.toThrow(BITCOIN_SUBMIT_UNKNOWN_MESSAGE);
+    expect(submit).toHaveBeenCalledTimes(2);
+  });
+
   it("warns that the transaction may have been sent if there is never an answer", async () => {
     submit.mockRejectedValue(new TypeError("Failed to fetch"));
     await expect(run()).rejects.toThrow(BITCOIN_SUBMIT_UNKNOWN_MESSAGE);
