@@ -37,6 +37,7 @@ const (
 	testBtcCardanoAddr    = "addr_test1wrz24vv4tvfqsywkxn36rv5zagys2d7euafcgt50gmpgqpq4ju9uv"
 	testBtcFeeAddr        = "addr_test1wz3q8gnjsuyf7etplmcuw8rfusckmn5dmjwnhwdsap6savqcx8xg3"
 	testBtcEvmAddr        = "0x8F371EeFe210ad18a2Ce45d51B48E56aBa1a58A9"
+	testBtcByronAddr      = "37btjrVyb4KDXBNC4haBVPCrro8AQPHwvCMp3RFhhSVWwfFmZ6wwzSK6JK1hY6wHNmtrpTf1kdbva8TCneM2YsiXT7mrzT21EacHnPpz5YyUdj64na"
 	testBtcSolanaAddr     = "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM"
 	testBtcTokenID        = uint16(20)
 	testBtcWrappedID      = uint16(21)
@@ -46,7 +47,9 @@ const (
 
 // testBtcAPI is an Esplora-style API with one funded address, and the oracle's bridging address endpoint
 type testBtcAPI struct {
-	utxos       string
+	utxos string
+	// answer to /tx/:txid/status, 404 if empty
+	txStatus    string
 	broadcastFn func(rawTx string) (int, string)
 }
 
@@ -64,6 +67,8 @@ func (api *testBtcAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 		w.WriteHeader(status)
 		_, _ = io.WriteString(w, body)
+	case strings.HasSuffix(r.URL.Path, "/status") && api.txStatus != "":
+		_, _ = io.WriteString(w, api.txStatus)
 	default:
 		w.WriteHeader(http.StatusNotFound)
 	}
@@ -349,6 +354,9 @@ func TestValidateBitcoinRequest(t *testing.T) {
 		{"cardano minimum", to(common.ChainIDStrPrime, testBtcCardanoAddr, 2000), ""},
 		{"cardano fee address", to(common.ChainIDStrPrime, testBtcFeeAddr, 5000), "fee address"},
 		{"cardano invalid address", to(common.ChainIDStrPrime, testBtcEvmAddr, 5000), testBtcInvalidAddrErr},
+		{"cardano byron address", to(common.ChainIDStrPrime, testBtcByronAddr, 5000), testBtcInvalidAddrErr},
+		{"cardano upper case address", to(
+			common.ChainIDStrPrime, strings.ToUpper(testBtcCardanoAddr), 5000), testBtcInvalidAddrErr},
 		{"disabled destination", to(common.ChainIDStrPolygon, testBtcEvmAddr, 5000), "destination chain not registered"},
 		{"bitcoin destination", to(common.ChainIDStrBitcoin, testBtcPayoutAddr, 5000), "no bridging path"},
 		{"source is not bitcoin", func(r *request, _ *core.AppConfig) {
@@ -496,6 +504,62 @@ func TestSubmitBitcoinTx(t *testing.T) {
 	status, _, text = submit(signed)
 	require.Equal(t, http.StatusBadRequest, status)
 	require.Contains(t, text, "already spent")
+
+	bt.api.broadcastFn = func(string) (int, string) {
+		return http.StatusBadRequest, `{"code":-26,"message":"mempool min fee not met"}`
+	}
+
+	status, _, text = submit(signed)
+	require.Equal(t, http.StatusBadRequest, status)
+	require.Contains(t, text, "min fee not met")
+
+	bt.api.broadcastFn = func(string) (int, string) { return http.StatusForbidden, "" }
+
+	status, _, text = submit(signed)
+	require.Equal(t, http.StatusInternalServerError, status, text)
+}
+
+// a deposit that was sent before must not be reported as refused: the sender would pay again
+func TestSubmitBitcoinTx_SentBefore(t *testing.T) {
+	const confirmed = `{"confirmed": true, "block_height": 10, "block_hash": "` + testBtcUtxoHash + `", "block_time": 1}`
+
+	bt := newBtcControllerTest(t)
+	bt.api.broadcastFn = func(string) (int, string) {
+		return http.StatusBadRequest, `{"code":-25,"message":"bad-txns-inputs-missingorspent"}`
+	}
+
+	spent := bt.create(t)
+	oldAddress := bt.create(t)
+	script, err := btcwallet.PkScriptFromAddress(testBtcPayoutAddr, btccommon.NetworkTestnet4)
+	require.NoError(t, err)
+
+	oldAddress.UnsignedTx.TxOut[btcsendtx.BridgeOutputIndex].PkScript = script
+
+	for name, packet := range map[string]*psbt.Packet{
+		"its outputs are spent": spent, "the bridging address changed": oldAddress,
+	} {
+		signed := bt.sign(t, packet)
+
+		for _, tc := range []struct {
+			txStatus string
+			status   int
+		}{
+			{confirmed, http.StatusOK},
+			{`{"confirmed": false}`, http.StatusOK},
+			{"not json", http.StatusInternalServerError},
+			{"", http.StatusBadRequest},
+		} {
+			bt.api.txStatus = tc.txStatus
+
+			status, result, text := callHandler[struct{ TxHash string }](t, bt.bitcoin.submitTx, "/",
+				commonRequest.SubmitBitcoinTxRequest{ChainID: common.ChainIDStrBitcoin, Psbt: signed})
+			require.Equal(t, tc.status, status, "%s: %s", name, text)
+
+			if status == http.StatusOK {
+				require.Equal(t, packet.UnsignedTx.TxHash().String(), result.TxHash)
+			}
+		}
+	}
 }
 
 func TestSubmitBitcoinTx_RefusesOtherTxs(t *testing.T) {

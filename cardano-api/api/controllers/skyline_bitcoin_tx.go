@@ -210,7 +210,7 @@ func (c *SkylineTxControllerImpl) validateBitcoinDepositReceiver(dstChainID, add
 
 	switch {
 	case cardanoConfig != nil:
-		if !cardanotx.IsValidOutputAddress(addr, cardanoConfig.NetworkID) {
+		if !cardanotx.IsValidReceiverAddress(addr, cardanoConfig.NetworkID) {
 			return fmt.Errorf("invalid receiver address: %s", addr)
 		}
 

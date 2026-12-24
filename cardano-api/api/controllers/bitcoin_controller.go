@@ -15,6 +15,7 @@ import (
 	"github.com/Ethernal-Tech/cardano-api/api/utils"
 	bitcointx "github.com/Ethernal-Tech/cardano-api/bitcoin"
 	"github.com/Ethernal-Tech/cardano-api/core"
+	"github.com/btcsuite/btcd/wire/v2"
 	cache "github.com/dgraph-io/ristretto"
 	"github.com/hashicorp/go-hclog"
 	"golang.org/x/sync/singleflight"
@@ -140,9 +141,9 @@ func (c *BitcoinControllerImpl) getBalance(w http.ResponseWriter, r *http.Reques
 // @Produce json
 // @Param data body commonRequest.SubmitBitcoinTxRequest true "Signed transaction"
 // @Success 200 {object} response.SubmitBitcoinTxResponse "OK - Returns the transaction hash. Also when the transaction is already known to the network."
-// @Failure 400 {object} response.ErrorResponse "Bad Request – not a signed deposit, or its inputs are already spent."
+// @Failure 400 {object} response.ErrorResponse "Bad Request – not a signed deposit, or refused by the network, which does not have the transaction."
 // @Failure 401 {object} response.ErrorResponse "Unauthorized – API key missing or invalid."
-// @Failure 500 {object} response.ErrorResponse "Internal server error – the broadcast failed."
+// @Failure 500 {object} response.ErrorResponse "Internal server error – the transaction may have been broadcast. Submit the same one again."
 // @Security ApiKeyAuth
 // @Router /Bitcoin/SubmitTx [post]
 func (c *BitcoinControllerImpl) submitTx(w http.ResponseWriter, r *http.Request) {
@@ -177,26 +178,58 @@ func (c *BitcoinControllerImpl) submitTx(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	if err := parseBitcoinDeposit(tx, bridgingAddress.Address, chainConfig); err != nil {
-		utils.WriteErrorResponse(
-			w, r, http.StatusBadRequest, fmt.Errorf("not a bridging tx: %w", err), c.logger)
+	txHash := tx.TxHash().String()
 
-		return
-	}
-
-	hash, err := chainConfig.ChainSpecific.TxProvider.Broadcast(r.Context(), tx)
+	refusal, err := submitBitcoinDeposit(r.Context(), tx, bridgingAddress.Address, chainConfig)
 
 	switch {
-	case err == nil, errors.Is(err, provider.ErrAlreadyKnown), errors.Is(err, provider.ErrAlreadyInChain):
-		utils.WriteResponse(
-			w, r, http.StatusOK, response.SubmitBitcoinTxResponse{TxHash: hash.String()}, c.logger)
-	case errors.Is(err, provider.ErrMissingInputs):
-		utils.WriteErrorResponse(
-			w, r, http.StatusBadRequest, fmt.Errorf("funds are already spent: %w", err), c.logger)
-	default:
+	case err != nil:
 		utils.WriteErrorResponse(
 			w, r, http.StatusInternalServerError, fmt.Errorf("failed to submit tx: %w", err), c.logger)
+	case refusal != nil:
+		utils.WriteErrorResponse(w, r, http.StatusBadRequest, refusal, c.logger)
+	default:
+		utils.WriteResponse(w, r, http.StatusOK, response.SubmitBitcoinTxResponse{TxHash: txHash}, c.logger)
 	}
+}
+
+// submitBitcoinDeposit broadcasts the tx. A refusal is certain: the network does not have the tx. After any
+// other error it may have it. The sender pays twice if told of a refusal by mistake, so a tx that can not be
+// sent (again) is looked up first: its outputs may be spent, or the bridging address changed, since it was sent
+func submitBitcoinDeposit(
+	ctx context.Context, tx *wire.MsgTx, bridgingAddr string, chainConfig *core.BitcoinChainConfig,
+) (refusal error, err error) {
+	txProvider := chainConfig.ChainSpecific.TxProvider
+
+	if err := parseBitcoinDeposit(tx, bridgingAddr, chainConfig); err != nil {
+		refusal = fmt.Errorf("not a bridging tx: %w", err)
+	} else {
+		_, err := txProvider.Broadcast(ctx, tx)
+
+		var statusErr *provider.HTTPStatusError
+
+		switch {
+		case err == nil, errors.Is(err, provider.ErrAlreadyKnown), errors.Is(err, provider.ErrAlreadyInChain):
+			return nil, nil
+		case errors.Is(err, provider.ErrMissingInputs):
+			refusal = fmt.Errorf("funds are already spent: %w", err)
+		case errors.As(err, &statusErr) && statusErr.StatusCode == http.StatusBadRequest:
+			refusal = fmt.Errorf("refused by the bitcoin network: %w", err)
+		default:
+			return nil, err
+		}
+	}
+
+	status, err := txProvider.GetTxStatus(ctx, tx.TxHash())
+	if err != nil {
+		return nil, fmt.Errorf("%w, and its status is unknown: %w", refusal, err)
+	}
+
+	if status.State != provider.TxStateNotFound {
+		return nil, nil
+	}
+
+	return refusal, nil
 }
 
 func (c *BitcoinControllerImpl) resolveChain(rawChainID string) (*core.BitcoinChainConfig, error) {

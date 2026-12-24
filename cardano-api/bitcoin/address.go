@@ -4,6 +4,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"strings"
 
 	btccommon "github.com/Ethernal-Tech/bitcoin-infrastructure/common"
 	btcsendtx "github.com/Ethernal-Tech/bitcoin-infrastructure/sendtx"
@@ -22,12 +23,46 @@ import (
 // ValidatePayout checks that sats can be paid to addr: an address of the network with a standard script,
 // and an amount that is not dust. The oracle refunds a request with any other receiver
 func ValidatePayout(addr string, sats int64, network btccommon.Network) error {
+	if err := validateCanonicalAddress(addr, network); err != nil {
+		return err
+	}
+
 	script, err := btcwallet.PkScriptFromAddress(addr, network)
 	if err != nil {
 		return err
 	}
 
 	return txbuilder.ValidateOutput(script, sats)
+}
+
+// validateCanonicalAddress has the rule of the oracle (IsValidBitcoinAddress in apex-bridge): the decoder reads
+// any 20 byte witness program as P2WPKH, whatever its version, so the address must encode back to the input.
+// Only bech32 may be in upper case
+func validateCanonicalAddress(addr string, network btccommon.Network) error {
+	params, err := network.Params()
+	if err != nil {
+		return err
+	}
+
+	decoded, err := address.DecodeAddress(addr, params)
+	if err != nil {
+		return fmt.Errorf("invalid address %s: %w", addr, err)
+	}
+
+	encoded := decoded.EncodeAddress()
+	isBech32 := strings.HasPrefix(strings.ToLower(addr), params.Bech32HRPSegwit+"1")
+
+	if encoded != addr && !(isBech32 && strings.EqualFold(encoded, addr)) {
+		return fmt.Errorf("invalid address %s: not in canonical form", addr)
+	}
+
+	switch decoded.(type) {
+	case *address.AddressPubKeyHash, *address.AddressScriptHash,
+		*address.AddressWitnessPubKeyHash, *address.AddressWitnessScriptHash, *address.AddressTaproot:
+		return nil
+	default:
+		return fmt.Errorf("invalid address %s: unsupported type", addr)
+	}
 }
 
 // ReceiverToNote encodes a receiver address for the deposit note, by the type of the destination chain
