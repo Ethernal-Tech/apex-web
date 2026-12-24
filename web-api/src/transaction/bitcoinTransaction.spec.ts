@@ -180,6 +180,27 @@ describe('Bitcoin deposits', () => {
 			response: { err: 'not a bridging tx' },
 		});
 	});
+
+	it('does not call a submit refused if the tx may have been broadcast', async () => {
+		const serverError = new AxiosError('fail', '500', undefined, undefined, {
+			status: 500,
+			statusText: 'Internal Server Error',
+			headers: {},
+			config: { headers: new AxiosHeaders() },
+			data: { err: 'failed to submit tx: timeout' },
+		});
+
+		for (const error of [
+			serverError,
+			new AxiosError('timeout of 30000ms exceeded', 'ECONNABORTED'),
+			new Error('socket hang up'),
+		]) {
+			post.mockRejectedValueOnce(error);
+			await expect(
+				newService().submitBitcoin({ psbt: 'cHNidP8=' }),
+			).rejects.toMatchObject({ status: 502 });
+		}
+	});
 });
 
 describe('Bitcoin request validation', () => {

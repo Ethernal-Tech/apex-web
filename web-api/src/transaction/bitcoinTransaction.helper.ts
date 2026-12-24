@@ -1,4 +1,9 @@
-import { BadRequestException, Logger } from '@nestjs/common';
+import {
+	BadGatewayException,
+	BadRequestException,
+	HttpException,
+	Logger,
+} from '@nestjs/common';
 import axios, { AxiosError } from 'axios';
 import { BridgingModeEnum, ChainEnum } from 'src/common/enum';
 import { getUrlAndApiKey } from 'src/utils/generalUtils';
@@ -14,7 +19,14 @@ import {
 const REQUEST_TIMEOUT_MS = 30_000;
 
 // Bitcoin is a chain of the skyline bridge only
-const postToCardanoApi = async <T>(path: string, body: object): Promise<T> => {
+const postToCardanoApi = async <T>(
+	path: string,
+	body: object,
+	// thrown if cardano-api did not answer, or not with 400
+	Failure: new (
+		response: string | object,
+	) => HttpException = BadRequestException,
+): Promise<T> => {
 	const { url, apiKey } = getUrlAndApiKey(BridgingModeEnum.Skyline, false);
 	const endpointUrl = `${url.replace(/\/$/, '')}/api/${path}`;
 
@@ -29,10 +41,12 @@ const postToCardanoApi = async <T>(path: string, body: object): Promise<T> => {
 		return response.data;
 	} catch (error) {
 		if (error instanceof AxiosError && error.response) {
-			throw new BadRequestException(error.response.data as ErrorResponseDto);
+			const Refusal =
+				error.response.status === 400 ? BadRequestException : Failure;
+			throw new Refusal(error.response.data as ErrorResponseDto);
 		}
 
-		throw new BadRequestException(
+		throw new Failure(
 			error instanceof Error ? error.message : `Failed to call ${path}`,
 		);
 	}
@@ -67,8 +81,13 @@ export const getBitcoinBridgingTxFee = (dto: CreateBitcoinTransactionDto) =>
 		toCardanoApiRequest(dto),
 	);
 
+/**
+ * Answers 400 only if cardano-api refused the transaction. After a timeout or any other failure it may
+ * have been broadcast, which 502 tells the caller: a new deposit could then be a second one.
+ */
 export const submitBitcoinTx = (dto: SubmitBitcoinTransactionDto) =>
-	postToCardanoApi<SubmitBitcoinTransactionResponseDto>('Bitcoin/SubmitTx', {
-		chainId: ChainEnum.Bitcoin,
-		psbt: dto.psbt,
-	});
+	postToCardanoApi<SubmitBitcoinTransactionResponseDto>(
+		'Bitcoin/SubmitTx',
+		{ chainId: ChainEnum.Bitcoin, psbt: dto.psbt },
+		BadGatewayException,
+	);
