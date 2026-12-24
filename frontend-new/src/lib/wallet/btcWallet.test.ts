@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import btcWalletHandler from "@/lib/wallet/btcWallet";
+import appSettings from "@/settings/appSettings";
 
 const ADDRESS = "tb1qw508d6qejxtdg4y5r3zarvary0c5xw7kxpjzsx";
 const OTHER = "tb1qrp33g0q5c5txsp9arysrx4k6zdkfs4nce4xj0gdcccefvpysxf3q0sl5k7";
@@ -85,6 +86,7 @@ const enable = (name: string) =>
 afterEach(async () => {
   await btcWalletHandler.disconnect();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
   vi.clearAllMocks();
 });
 
@@ -222,11 +224,40 @@ describe("Xverse", () => {
 });
 
 describe("OKX", () => {
-  it("asks once, and refuses an address of another network", async () => {
-    const connect = vi.fn(async () => ({ address: MAINNET, publicKey: KEY }));
-    // the build is for testnet4, for which OKX documents no provider
-    vi.stubGlobal("window", { okxwallet: { bitcoin: { connect } } });
+  const okx = (address: string) => {
+    const provider = {
+      connect: vi.fn(async () => ({ address, publicKey: KEY })),
+      signPsbt: vi.fn(async () => "signed"),
+      on: vi.fn(),
+      removeListener: vi.fn(),
+    };
+    vi.stubGlobal("window", { okxwallet: { bitcoinSignet: provider } });
+    return provider;
+  };
+
+  it("is not offered on testnet4, for which it documents no provider", async () => {
+    const { connect } = okx(ADDRESS);
     await expect(enable("OKX Wallet")).rejects.toThrow(/not found/);
     expect(connect).not.toHaveBeenCalled();
+  });
+
+  it("asks once, and signs without finalizing", async () => {
+    vi.spyOn(appSettings, "bitcoinTestnet", "get").mockReturnValue("signet");
+    const wallet = okx(ADDRESS);
+    await enable("OKX Wallet");
+    expect(wallet.connect).toHaveBeenCalledTimes(1);
+
+    await expect(btcWalletHandler.signPsbt(PSBT, 1)).resolves.toBe("signed");
+    expect(wallet.signPsbt).toHaveBeenCalledWith(
+      PSBT_HEX,
+      expect.objectContaining({ autoFinalized: false }),
+    );
+  });
+
+  it("refuses an address of another network", async () => {
+    vi.spyOn(appSettings, "bitcoinTestnet", "get").mockReturnValue("signet");
+    okx(MAINNET);
+    await expect(enable("OKX Wallet")).rejects.toThrow(/network/i);
+    expect(btcWalletHandler.checkWallet()).toBe(false);
   });
 });

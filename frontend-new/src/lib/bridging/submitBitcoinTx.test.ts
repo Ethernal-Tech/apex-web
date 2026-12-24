@@ -7,15 +7,21 @@ import {
   TransactionStatusEnum,
 } from "@/swagger/apexBridgeApiService";
 import {
+  BITCOIN_FEE_CHANGED_MESSAGE,
+  BITCOIN_SUBMIT_CHECK_MESSAGE,
   BITCOIN_SUBMIT_UNKNOWN_MESSAGE,
+  resendBitcoinTx,
   signAndSubmitBitcoinTx,
 } from "@/lib/bridging/submitTx";
 
-const { signPsbt, submit } = vi.hoisted(() => ({
+const { checkActiveAddress, signPsbt, submit } = vi.hoisted(() => ({
+  checkActiveAddress: vi.fn(),
   signPsbt: vi.fn(),
   submit: vi.fn(),
 }));
-vi.mock("@/lib/wallet/btcWallet", () => ({ default: { signPsbt } }));
+vi.mock("@/lib/wallet/btcWallet", () => ({
+  default: { checkActiveAddress, signPsbt },
+}));
 vi.mock("@/lib/api/transaction", () => ({
   submitBitcoinTransactionAction: submit,
   layerZeroTransferAction: vi.fn(),
@@ -40,18 +46,27 @@ const created = CreateBitcoinTransactionFullResponseDto.fromJS({
     tokenID: 20,
   },
 });
-const run = async () => {
-  const result = signAndSubmitBitcoinTx(dto, created, () => undefined);
+const settled = async <T>(result: Promise<T>) => {
   result.catch(() => undefined);
   await vi.runAllTimersAsync();
   return result;
 };
+const run = (shownNetworkFee: string | undefined = "300") =>
+  settled(
+    signAndSubmitBitcoinTx(dto, created, shownNetworkFee, () => undefined),
+  );
+const resend = () => settled(resendBitcoinTx(dto));
+const refusal = (message: string) =>
+  new ApiException("Bad Request", 400, JSON.stringify({ message }), {}, null);
 
 beforeEach(() => {
   vi.useFakeTimers();
   signPsbt.mockResolvedValue("signed");
 });
-afterEach(() => {
+afterEach(async () => {
+  // an answer ends what a test left unanswered
+  submit.mockReset().mockResolvedValue({ txHash: TX_HASH });
+  await resend();
   vi.useRealTimers();
   vi.resetAllMocks();
 });
@@ -110,13 +125,58 @@ describe("signAndSubmitBitcoinTx", () => {
           null,
         ),
       );
-    await expect(run()).rejects.toThrow(BITCOIN_SUBMIT_UNKNOWN_MESSAGE);
+    await expect(run()).rejects.toThrow(BITCOIN_SUBMIT_CHECK_MESSAGE);
     expect(submit).toHaveBeenCalledTimes(2);
   });
 
   it("warns that the transaction may have been sent if there is never an answer", async () => {
     submit.mockRejectedValue(new TypeError("Failed to fetch"));
     await expect(run()).rejects.toThrow(BITCOIN_SUBMIT_UNKNOWN_MESSAGE);
+  });
+
+  it("sends the same transaction when the same funds are moved again", async () => {
+    submit.mockRejectedValue(new TypeError("Failed to fetch"));
+    await expect(run()).rejects.toThrow(BITCOIN_SUBMIT_UNKNOWN_MESSAGE);
+
+    const other = new CreateBitcoinTransactionDto({ ...dto, amount: "6000" });
+    await expect(resendBitcoinTx(other)).resolves.toBeUndefined();
+
+    submit.mockReset().mockResolvedValue({ txHash: TX_HASH });
+    await expect(resend()).resolves.toMatchObject({ txHash: TX_HASH });
+    expect(submit).toHaveBeenCalledExactlyOnceWith("signed");
+    expect(signPsbt).toHaveBeenCalledTimes(1);
+
+    // answered, so the next one is a new deposit
+    await expect(resend()).resolves.toBeUndefined();
+  });
+
+  it("forgets an unanswered transaction once it is refused", async () => {
+    submit.mockRejectedValue(new TypeError("Failed to fetch"));
+    await expect(run()).rejects.toThrow(BITCOIN_SUBMIT_UNKNOWN_MESSAGE);
+
+    submit.mockReset().mockRejectedValue(refusal("funds are already spent"));
+    await expect(resend()).rejects.toThrow(BITCOIN_SUBMIT_CHECK_MESSAGE);
+    await expect(resend()).resolves.toBeUndefined();
+  });
+
+  it.each([
+    ["much lower than the real one", "199"],
+    ["missing", ""],
+  ])("does not sign if the shown fee is %s", async (_, shown) => {
+    await expect(run(shown)).rejects.toThrow(BITCOIN_FEE_CHANGED_MESSAGE);
+    expect(signPsbt).not.toHaveBeenCalled();
+  });
+
+  it("signs with a fee up to half as much again as shown", async () => {
+    submit.mockResolvedValue({ txHash: TX_HASH });
+    await expect(run("200")).resolves.toMatchObject({ txHash: TX_HASH });
+  });
+
+  it("does not sign with another account than the form showed", async () => {
+    checkActiveAddress.mockRejectedValue(new Error("account changed"));
+    await expect(run()).rejects.toThrow("account changed");
+    expect(checkActiveAddress).toHaveBeenCalledWith(dto.senderAddress);
+    expect(signPsbt).not.toHaveBeenCalled();
   });
 
   it("submits nothing the user did not sign", async () => {

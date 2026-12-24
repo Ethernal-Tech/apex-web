@@ -10,6 +10,7 @@ import {
 import { isLZBridging, toApexBridge } from "@/lib/bridging/mode";
 import {
   getLayerZeroTransferResponse,
+  resendBitcoinTx,
   signAndSubmitBitcoinTx,
   signAndSubmitCardanoTx,
   signAndSubmitEthTx,
@@ -56,6 +57,8 @@ type SubmitParams = {
   /** Human-readable amount (same units as the transfer form). */
   amountDisplay: string;
   tokenID: number;
+  /** The source network fee the form showed; only Bitcoin checks it. */
+  shownNetworkFee?: string;
   updateLoadingState: (state: UpdateSubmitLoadingState) => void;
 };
 
@@ -276,6 +279,7 @@ export async function submitBridgeTransfer(
     destinationAddress,
     amountDisplay,
     tokenID,
+    shownNetworkFee,
     updateLoadingState,
   } = params;
 
@@ -368,6 +372,19 @@ export async function submitBridgeTransfer(
     }
 
     if (isBitcoinChain(srcChain)) {
+      const resent = await resendBitcoinTx(
+        prepareCreateTxDto(
+          settings,
+          srcChain,
+          dstChain,
+          senderAddress,
+          destinationAddress,
+          amountDfm,
+          tokenID,
+        ),
+      );
+      if (resent) return resent;
+
       const created = await createBitcoinTx(
         settings,
         srcChain,
@@ -380,6 +397,7 @@ export async function submitBridgeTransfer(
       return await signAndSubmitBitcoinTx(
         created.createTxDto,
         created.createResponse,
+        shownNetworkFee,
         updateLoadingState,
       );
     }

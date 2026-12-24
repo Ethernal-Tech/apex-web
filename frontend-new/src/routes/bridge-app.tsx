@@ -57,6 +57,7 @@ import {
   chainMatchesFilter,
   getDstChains,
   getSrcChains,
+  isBitcoinChain,
   isEvmChain,
   isLZBridging,
   resolveDestinationAddressPlaceholder,
@@ -1452,9 +1453,11 @@ function TransferForm({
   // quick and a failing one means the submit would hang in gas estimation
   // retries. Cardano/Solana estimates can take seconds (e.g. slow ogmios) and
   // their submit fails fast, so only a fee estimate that already failed blocks.
-  const feeBlocksSubmit = isEvmChain(source.id)
-    ? fees.loading || fees.userWalletFeeDfm === undefined
-    : !fees.loading && !!fees.walletFeeError;
+  // Bitcoin has to show the fee it asks the user to sign.
+  const feeBlocksSubmit =
+    isEvmChain(source.id) || isBitcoinChain(source.id)
+      ? fees.loading || fees.userWalletFeeDfm === undefined
+      : !fees.loading && !!fees.walletFeeError;
 
   const canMoveFunds =
     Boolean(selectedToken) &&
@@ -1491,11 +1494,14 @@ function TransferForm({
         destinationAddress: trimmedDestAddress,
         amountDisplay: amount.trim(),
         tokenID: selectedToken.tokenID,
+        shownNetworkFee: fees.userWalletFeeDfm,
         updateLoadingState,
       });
 
       if (!response) {
         setLoadingState(undefined);
+        // the network fee may have gone up since it was shown
+        if (isBitcoinChain(source.id)) fees.refresh();
         return;
       }
 
