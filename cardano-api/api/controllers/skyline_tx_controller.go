@@ -114,6 +114,8 @@ func (c *SkylineTxControllerImpl) getBridgingTxFee(w http.ResponseWriter, r *htt
 		utils.WriteErrorResponse(
 			w, r, http.StatusBadRequest,
 			fmt.Errorf("validation error. err: %w", err), c.logger)
+
+		return
 	}
 
 	err = c.validateAndFillOutCreateBridgingTxRequest(currencyID, &requestBody)
@@ -161,6 +163,8 @@ func (c *SkylineTxControllerImpl) createBridgingTx(w http.ResponseWriter, r *htt
 		utils.WriteErrorResponse(
 			w, r, http.StatusBadRequest,
 			fmt.Errorf("validation error. err: %w", err), c.logger)
+
+		return
 	}
 
 	err = c.validateAndFillOutCreateBridgingTxRequest(currencyID, &requestBody)
