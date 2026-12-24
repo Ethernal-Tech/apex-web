@@ -65,3 +65,30 @@ func (r CreateSolanaBridgingTxRequest) ToCreateBridgingTxRequest() CreateBridgin
 		OperationFee:       r.OperationFee,
 	}
 }
+
+type CreateBitcoinBridgingTxRequest struct {
+	// Address that pays and gets the change. For wallets with separate addresses it is the payment address
+	SenderAddr string `json:"senderAddr" validate:"required"`
+	// Public key of the sender address in hex, as the wallet returns it. Required for P2SH addresses, used for
+	// taproot ones
+	SenderPublicKey string `json:"senderPublicKey"`
+	// Source chain ID
+	SourceChainID string `json:"sourceChainId" validate:"required"`
+	// Destination chain ID
+	DestinationChainID string `json:"destinationChainId" validate:"required"`
+	// The transaction requested by the sender. A Bitcoin deposit has exactly one receiver
+	Transactions []CreateBridgingTxTransactionRequest `json:"transactions" validate:"required"`
+	// Fee covering the submission of the transaction on the destination chain, expressed in satoshis
+	BridgingFee uint64 `json:"bridgingFee"`
+	// Fee covering the operational cost of processing the bridging request, expressed in satoshis
+	OperationFee uint64 `json:"operationFee"`
+	// UTXOs of the sender that must not be spent, such as those that carry inscriptions or runes
+	SkipUtxos []UtxoRequest `json:"skipUtxos"`
+} // @name CreateBitcoinBridgingTxRequest
+
+type SubmitBitcoinTxRequest struct {
+	// Bitcoin chain ID
+	ChainID string `json:"chainId" validate:"required"`
+	// PSBT signed by the sender's wallet, encoded as base64 or hex
+	Psbt string `json:"psbt" validate:"required"`
+} // @name SubmitBitcoinTxRequest

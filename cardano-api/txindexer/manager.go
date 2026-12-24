@@ -154,7 +154,7 @@ func (m *Manager) createIndexers() error {
 	}
 
 	if len(m.config.EthChains) > 0 {
-		chainIDs, err := LoadChainIDConverter(m.config.ChainIDsConfigPath)
+		chainIDs, err := common.LoadChainIDConverter(m.config.ChainIDsConfigPath)
 		if err != nil {
 			return err
 		}
@@ -210,6 +210,16 @@ func (m *Manager) createIndexers() error {
 		}
 	}
 
+	for chainID, chainConfig := range m.config.BitcoinChains {
+		bi := newBitcoinIndexer(
+			chainConfig, m.appConfig.BitcoinChains[chainID].ChainSpecific, m.appConfig.ChainIDs, m.store,
+			m.getBridgingAddresses, m.appConfig.SkylineBridgingSettings.GetCurrencyID,
+			m.logger.Named("bitcoin_"+chainID))
+
+		m.starters = append(m.starters, bi.Start)
+		m.positions[chainID] = bi.latestPosition
+	}
+
 	return nil
 }
 
@@ -248,6 +258,11 @@ func (m *Manager) getCardanoBridgingAddresses(ctx context.Context, chainID strin
 		return nil, fmt.Errorf("bridging address not found for chain %s", chainID)
 	}
 
+	return m.getBridgingAddresses(ctx, chainID)
+}
+
+// getBridgingAddresses returns the bridging addresses of a chain from the oracle
+func (m *Manager) getBridgingAddresses(ctx context.Context, chainID string) ([]string, error) {
 	requestURL := fmt.Sprintf("%s/api/BridgingAddress/GetAllAddresses?chainId=%s",
 		m.appConfig.OracleAPI.URL, url.QueryEscape(chainID))
 

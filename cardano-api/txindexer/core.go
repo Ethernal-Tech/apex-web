@@ -18,7 +18,7 @@ type BridgingTx struct {
 	// Source chain ID
 	OriginChainID string `json:"originChainId"`
 	// Tx hash on the source chain, formatted as web-api stores it
-	// (cardano: hex without 0x, evm: hex with 0x, solana: base58 signature)
+	// (cardano and bitcoin: hex without 0x, evm: hex with 0x, solana: base58 signature)
 	TxHash             string               `json:"txHash"`
 	DestinationChainID string               `json:"destinationChainId"`
 	SenderAddr         string               `json:"senderAddr"`
@@ -26,12 +26,13 @@ type BridgingTx struct {
 	BridgingFee        string               `json:"bridgingFee"`
 	OperationFee       string               `json:"operationFee"`
 	// Currency value sent with the tx (cardano: lovelace sent to bridging addresses, evm: tx value,
-	// solana: value from the bridge request event)
+	// solana: value from the bridge request event, bitcoin: satoshis sent to the bridging address)
 	Value string `json:"value"`
-	// Slot (cardano) or block number (evm, solana block height) of the block containing the tx
+	// Slot (cardano) or block number (evm, bitcoin, solana block height) of the block containing the tx.
+	// For a bitcoin tx that is still in the mempool it is the next block
 	BlockNumber uint64 `json:"blockNumber"`
 	BlockHash   string `json:"blockHash"`
-	// Upper bound of the tx TTL in the same units web-api uses for the chain
+	// Upper bound of the tx TTL in the same units web-api uses for the chain (bitcoin: 0, txs never expire)
 	TTL uint64 `json:"ttl"`
 	// Time when the tx was indexed for the first time
 	IndexedAt time.Time `json:"indexedAt"`

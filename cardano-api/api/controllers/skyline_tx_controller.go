@@ -81,6 +81,8 @@ func (c *SkylineTxControllerImpl) GetEndpoints() []*core.APIEndpoint {
 		{Path: "GetBridgingTxFee", Method: http.MethodPost, Handler: c.getBridgingTxFee},
 		{Path: "CreateBridgingTx", Method: http.MethodPost, Handler: c.createBridgingTx},
 		{Path: "CreateSolanaBridgingTx", Method: http.MethodPost, Handler: c.createSolanaBridgingTx},
+		{Path: "GetBitcoinBridgingTxFee", Method: http.MethodPost, Handler: c.getBitcoinBridgingTxFee},
+		{Path: "CreateBitcoinBridgingTx", Method: http.MethodPost, Handler: c.createBitcoinBridgingTx},
 		{Path: "GetSettings", Method: http.MethodGet, Handler: c.getSettings},
 		{Path: "GetLockedTokens", Method: http.MethodGet, Handler: c.getLockedAmountOfTokens},
 		{Path: "GetBridgingAddresses", Method: http.MethodGet, Handler: c.getBridgingAddresses},
@@ -265,7 +267,9 @@ func (c *SkylineTxControllerImpl) validateAndFillOutCreateBridgingTxRequest(
 	}
 
 	cardanoDestConfig, ethDestConfig, solanaDestConfig := c.appConfig.GetChainConfig(requestBody.DestinationChainID)
-	if cardanoDestConfig == nil && ethDestConfig == nil && solanaDestConfig == nil {
+	bitcoinDestConfig := c.appConfig.GetBitcoinChainConfig(requestBody.DestinationChainID)
+
+	if cardanoDestConfig == nil && ethDestConfig == nil && solanaDestConfig == nil && bitcoinDestConfig == nil {
 		return fmt.Errorf("destination chain not registered: %v", requestBody.DestinationChainID)
 	}
 
@@ -331,6 +335,7 @@ func (c *SkylineTxControllerImpl) validateAndFillOutCreateBridgingTxRequest(
 
 	amountSums := make(map[uint16]*big.Int)
 	feeSum := uint64(0)
+	bitcoinPayoutSum := uint64(0)
 	transactions := make([]commonRequest.CreateBridgingTxTransactionRequest, 0, len(requestBody.Transactions))
 
 	for _, receiver := range requestBody.Transactions {
@@ -427,6 +432,14 @@ func (c *SkylineTxControllerImpl) validateAndFillOutCreateBridgingTxRequest(
 					"found an value below minimum value in receivers, receiver: %v. min: %v",
 					receiver, minColCoinsAllowedToBridge.Uint64())
 			}
+		} else if bitcoinDestConfig != nil {
+			sats, err := c.validateBitcoinPayout(
+				requestBody, bitcoinDestConfig, receiver, tokenPair, srcCurrencyID, destCurrencyID)
+			if err != nil {
+				return err
+			}
+
+			bitcoinPayoutSum += sats
 		} else {
 			if !common.IsValidSolanaReceiverAddress(receiver.Addr) {
 				return fmt.Errorf("found an invalid receiver addr in request body. receiver: %v", receiver)
@@ -458,6 +471,15 @@ func (c *SkylineTxControllerImpl) validateAndFillOutCreateBridgingTxRequest(
 	}
 
 	requestBody.Transactions = transactions
+
+	if bitcoinDestConfig != nil {
+		maxSats := c.appConfig.SkylineBridgingSettings.
+			BitcoinMaxAmountAllowedToBridgeSats[requestBody.DestinationChainID]
+		if bitcoinPayoutSum > maxSats {
+			return fmt.Errorf("sum of receiver amounts greater than maximum allowed: %d sat, max: %d sat",
+				bitcoinPayoutSum, maxSats)
+		}
+	}
 
 	currencyAmount, currencyFound := amountSums[srcCurrencyID]
 
