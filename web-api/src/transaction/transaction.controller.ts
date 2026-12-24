@@ -189,6 +189,11 @@ export class TransactionController {
 		status: HttpStatus.BAD_REQUEST,
 		description: 'Bad Request',
 	})
+	@ApiResponse({
+		status: HttpStatus.BAD_GATEWAY,
+		description:
+			'No answer, so the transaction may have been broadcast. Send the same one again',
+	})
 	@HttpCode(HttpStatus.OK)
 	@Post('submitBitcoin')
 	async submitBitcoin(
