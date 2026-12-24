@@ -202,6 +202,12 @@ export function formatAmountFull(value: string): string {
 }
 
 export function toFixedFloor(n: number | string, decimals: number): string {
+  // cut as text: 0.0045 * 1e8 is 449999.99999999994
+  const [, whole, fraction = ""] = /^(\d+)(?:\.(\d*))?$/.exec(`${n}`) ?? [];
+  if (whole !== undefined && decimals > 0) {
+    return `${whole}.${fraction.slice(0, decimals).padEnd(decimals, "0")}`;
+  }
+
   const exp = Math.pow(10, decimals);
   return (Math.floor(+n * exp) / exp).toFixed(decimals);
 }
