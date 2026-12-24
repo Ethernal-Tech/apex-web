@@ -170,6 +170,10 @@ $ go run main.go generate-configs skyline \
 		--vector-ogmios-url "http://preview-services-skyline.testnet.ethernal.work:1733"\
 		--vector-is-enabled\
 		--nexus-is-enabled\
+		--bitcoin-is-enabled\
+		--bitcoin-network "testnet4"\
+		--bitcoin-api-url "https://mempool.space/testnet4/api"\
+		--chain-ids-config "./chainIDsConfig.json"\
 		--logs-path "./logs"\
 		--utxo-cache-timeout 1m30s\
 		--oracle-api-url "http://validators-oracle-api-skyline.testnet.ethernal.work" \
@@ -183,6 +187,29 @@ $ go run main.go generate-configs skyline \
 ``` shell
 $ go run main.go run-cardano-api --config "./config.json"
 ```
+
+# Bitcoin
+Bitcoin needs no node, only an Esplora-style REST API such as `https://mempool.space/testnet4/api`,
+`https://blockstream.info/api` or a self-hosted one:
+```json
+"chainIDsConfigPath": "./chainIDsConfig.json",
+"bitcoinChains": {
+    "bitcoin": {
+        "isEnabled": true,
+        "chainSpecific": {
+            "network": "testnet4",
+            "apiUrl": "https://mempool.space/testnet4/api",
+            "apiRequestsPerSecond": 5
+        }
+    }
+}
+```
+- `chainIDsConfigPath` is the chain IDs file apex-bridge uses: a deposit carries the number of the destination chain.
+- `POST /api/CardanoTx/GetBitcoinBridgingTxFee` and `POST /api/CardanoTx/CreateBitcoinBridgingTx` return the fees and
+  the deposit as an unsigned PSBT. `POST /api/Bitcoin/SubmitTx` takes it signed and broadcasts it.
+- All amounts are in satoshis. An amount bridged to a Cardano chain is rounded down to a multiple of 100 satoshis.
+- Only confirmed funds of the sender are spent. The API can not tell which UTXOs carry inscriptions or runes, so the
+  caller must use the payment address of the wallet or list those UTXOs in `skipUtxos`.
 
 # Bridging transaction indexer
 When the optional `indexer` section is present in the config, cardano api tracks bridging requests on source chains
@@ -223,6 +250,12 @@ Durations are in nanoseconds.
             "chainHeadSlotOffset": 80,
             "rpcMethodLimitsConfig": "./rpcMethodLimits.json"
         }
+    },
+    "bitcoinChains": {
+        "bitcoin": {
+            "pollInterval": 30000000000,
+            "maxBlockDepth": 432
+        }
     }
 }
 ```
@@ -240,6 +273,10 @@ Durations are in nanoseconds.
   while that database is empty.
 - Solana chains must also be defined in `solanaChains`. RPC endpoint and program default to its `chainSpecific`
   values and can be overridden with `txProviderEndpoint` and `trackedProgram`.
+- Bitcoin chains must also be defined in `bitcoinChains`. Every `pollInterval` the unspent outputs of the bridging
+  addresses are read from its REST API, and the new ones with a deposit note are indexed, already from the mempool.
+  Deposits deeper than `maxBlockDepth` blocks are ignored, so that a restart does not index old ones again.
+  A deposit replaced by its sender (RBF) is indexed as another tx.
 - EVM logs are tracked with zero confirmations. Every `rescanInterval` (and after each restart) blocks after the safe
   block (`finalized`, or latest - `rescanNumBlockConfirmations`) are read again, so txs moved by reorgs are not missed.
 - `chainIDsConfigPath` points to the same chain IDs file apex-bridge uses (`{"chainIDs": [...]}`).

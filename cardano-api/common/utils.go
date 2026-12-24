@@ -44,9 +44,14 @@ const (
 )
 
 const (
-	DfmDecimals    = 6
-	WeiDecimals    = 18
-	SolanaDecimals = 9
+	DfmDecimals     = 6
+	WeiDecimals     = 18
+	SolanaDecimals  = 9
+	BitcoinDecimals = 8
+
+	// SatsPerDfm is the number of satoshis in one unit of a chain with 6 decimals. A Bitcoin amount
+	// bridged to Cardano must be a multiple of it
+	SatsPerDfm = 100
 )
 
 func IsValidHTTPURL(input string) bool {
@@ -272,6 +277,46 @@ func WeiToLamports(wei *big.Int) *big.Int {
 	lamports.Div(lamports, base.Exp(base, big.NewInt(WeiDecimals-SolanaDecimals), nil))
 
 	return lamports
+}
+
+// SatsToWei converts satoshis to the amount with 18 decimals
+func SatsToWei(sats *big.Int) *big.Int {
+	return new(big.Int).Mul(sats, pow10(WeiDecimals-BitcoinDecimals))
+}
+
+// WeiToSatsCeil converts an amount with 18 decimals to satoshis, rounded up. It is meant for minimums,
+// which must not get lower by the conversion
+func WeiToSatsCeil(wei *big.Int) *big.Int {
+	return divCeil(wei, pow10(WeiDecimals-BitcoinDecimals))
+}
+
+func SatsToDfmCeil(sats *big.Int) *big.Int {
+	return divCeil(sats, big.NewInt(SatsPerDfm))
+}
+
+func DfmToSats(dfm *big.Int) *big.Int {
+	return new(big.Int).Mul(dfm, big.NewInt(SatsPerDfm))
+}
+
+func SatsToLamports(sats *big.Int) *big.Int {
+	return new(big.Int).Mul(sats, pow10(SolanaDecimals-BitcoinDecimals))
+}
+
+func LamportsToSatsCeil(lamports *big.Int) *big.Int {
+	return divCeil(lamports, pow10(SolanaDecimals-BitcoinDecimals))
+}
+
+func pow10(exp int64) *big.Int {
+	return new(big.Int).Exp(big.NewInt(10), big.NewInt(exp), nil)
+}
+
+func divCeil(value, divisor *big.Int) *big.Int {
+	res, rem := new(big.Int).QuoRem(value, divisor, new(big.Int))
+	if rem.Sign() > 0 {
+		res.Add(res, big.NewInt(1))
+	}
+
+	return res
 }
 
 func executeHTTPCall[TResponse any](req *http.Request, apiKey string) (t TResponse, err error) {
