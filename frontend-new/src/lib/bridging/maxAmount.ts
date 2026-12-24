@@ -1,6 +1,11 @@
-import { convertLamportsToDfm, convertWeiToDfm, minBigInt } from "@/lib/amount";
+import {
+  convertLamportsToDfm,
+  convertWeiToDfm,
+  minBigInt,
+  weiPerChainUnit,
+} from "@/lib/amount";
 import { BridgingModeEnum } from "@/lib/bridging/mode";
-import { isEvmChain, isSolanaChain } from "@/lib/chains";
+import { isBitcoinChain, isEvmChain, isSolanaChain } from "@/lib/chains";
 import appSettings from "@/settings/appSettings";
 
 export type MaxAmounts = {
@@ -22,6 +27,7 @@ function convertMaxAllowedToChainUnits(
   if (BigInt(maxAllowed || "0") === BigInt(0)) return BigInt(0);
   if (isEvmChain(chain)) return BigInt(maxAllowed);
   if (isSolanaChain(chain)) return BigInt(convertLamportsToDfm(maxAllowed));
+  if (isBitcoinChain(chain)) return BigInt(maxAllowed) / weiPerChainUnit(chain);
   return BigInt(convertWeiToDfm(maxAllowed));
 }
 
@@ -83,7 +89,7 @@ export function calculateMaxAmountCurrency(
       : currencyBalance;
 
   let maxByBalance: bigint;
-  if (isEvmChain(chain) || isSolanaChain(chain)) {
+  if (isEvmChain(chain) || isSolanaChain(chain) || isBitcoinChain(chain)) {
     maxByBalance =
       currencyBalance -
       BigInt(bridgeTxFee || "0") -

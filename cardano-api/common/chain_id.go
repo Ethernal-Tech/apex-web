@@ -13,6 +13,7 @@ const (
 	ChainIDStrScroll   = "scroll"
 	ChainIDStrUnichain = "unichain"
 	ChainIDStrSolana   = "solana"
+	ChainIDStrBitcoin  = "bitcoin"
 )
 
 func IsCardanoChainID(chainID string) bool {
@@ -34,4 +35,8 @@ func IsEvmChainID(chainID string) bool {
 
 func IsSolanaChainID(chainID string) bool {
 	return chainID == ChainIDStrSolana
+}
+
+func IsBitcoinChainID(chainID string) bool {
+	return chainID == ChainIDStrBitcoin
 }

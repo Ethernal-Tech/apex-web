@@ -29,6 +29,8 @@ const (
 	defaultSolanaRetryTimeout               = 400 * time.Millisecond
 	defaultSolanaTTLBlockNumberInc          = 150
 	defaultSolanaCommitment                 = "confirmed"
+	defaultBitcoinPollInterval              = 30 * time.Second
+	defaultBitcoinMaxBlockDepth             = 432 // about 72 hours, as the default retention period
 	evmConfirmationStrategyFinalized        = "finalized"
 	evmConfirmationStrategyNumConfirmations = "numBlockConfirmations"
 )
@@ -54,6 +56,7 @@ type IndexerConfig struct {
 	CardanoChains map[string]*CardanoIndexerConfig `json:"cardanoChains"`
 	EthChains     map[string]*EvmIndexerConfig     `json:"ethChains"`
 	SolanaChains  map[string]*SolanaIndexerConfig  `json:"solanaChains"`
+	BitcoinChains map[string]*BitcoinIndexerConfig `json:"bitcoinChains,omitempty"`
 }
 
 type CardanoIndexerConfig struct {
@@ -111,6 +114,14 @@ type SolanaIndexerConfig struct {
 	ChainHeadSlotOffset       uint64        `json:"chainHeadSlotOffset"`
 	// Added to the block height of the tx to get an upper bound for its last valid block height
 	TTLBlockNumberInc uint64 `json:"ttlBlockNumberInc"`
+}
+
+type BitcoinIndexerConfig struct {
+	ChainID string `json:"-"`
+	// How often the unspent outputs of the bridging addresses are read
+	PollInterval time.Duration `json:"pollInterval"`
+	// Deposits deeper than this many blocks are ignored, so that a restart does not index old ones again
+	MaxBlockDepth int64 `json:"maxBlockDepth"`
 }
 
 func (appConfig *AppConfig) fillOutIndexer() error {
@@ -204,6 +215,22 @@ func (appConfig *AppConfig) fillOutIndexer() error {
 		chainCfg.RestartTrackerPullCheck = defaultIfZero(
 			chainCfg.RestartTrackerPullCheck, defaultSolanaRestartTrackerPullCheck)
 		chainCfg.TTLBlockNumberInc = defaultIfZero(chainCfg.TTLBlockNumberInc, defaultSolanaTTLBlockNumberInc)
+	}
+
+	for chainID, chainCfg := range cfg.BitcoinChains {
+		chainCfg.ChainID = chainID
+
+		if bitcoinChainConfig, exists := appConfig.BitcoinChains[chainID]; !exists ||
+			bitcoinChainConfig.ChainSpecific == nil {
+			return fmt.Errorf("indexer: bitcoin chain %s is not defined in bitcoinChains", chainID)
+		}
+
+		if chainCfg.PollInterval < 0 || chainCfg.MaxBlockDepth < 0 {
+			return fmt.Errorf("indexer: pollInterval and maxBlockDepth can not be negative for chain %s", chainID)
+		}
+
+		chainCfg.PollInterval = defaultIfZero(chainCfg.PollInterval, defaultBitcoinPollInterval)
+		chainCfg.MaxBlockDepth = defaultIfZero(chainCfg.MaxBlockDepth, defaultBitcoinMaxBlockDepth)
 	}
 
 	return nil

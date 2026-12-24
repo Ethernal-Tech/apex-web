@@ -7,6 +7,7 @@ import { tokenInfosQueryOptions } from "@/lib/api/tokenInfo";
 import {
   isCardanoChain,
   isEvmChain,
+  isBitcoinChain,
   isSolanaChain,
   isUnreportedChain,
   type ChainCategory,
@@ -53,7 +54,7 @@ export const WORLD_KEYS: WorldKey[] = ["utxo", "evm", "svm"];
 /** Tab a chain id belongs to. Undefined for a chain that is none of the three. */
 function worldOfEnabledChain(chain: string): WorldKey | undefined {
   const id = chain.toLowerCase();
-  if (isCardanoChain(id)) return "utxo";
+  if (isCardanoChain(id) || isBitcoinChain(id)) return "utxo";
   if (isEvmChain(id)) return "evm";
   if (isSolanaChain(id)) return "svm";
   return undefined;

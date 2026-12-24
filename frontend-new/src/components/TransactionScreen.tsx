@@ -19,7 +19,7 @@ import { AssetIcon } from "@/components/ui/asset-icon";
 import { NetworkBadge } from "@/components/NetworkToggle";
 import { BridgeHeader } from "@/components/BridgeHeader";
 import { Skeleton, ValueSkeleton } from "@/components/ui/skeleton";
-import { convertDfmToApex, toFixedAmount } from "@/lib/amount";
+import { convertDfmToApex, displayDecimals, toFixedAmount } from "@/lib/amount";
 import { useSettings } from "@/hooks/use-settings";
 import { tokenInfosQueryOptions } from "@/lib/api/tokenInfos";
 import {
@@ -206,7 +206,10 @@ export function TransactionScreen({
 
   const amountDisplay = useMemo(() => {
     if (!tx) return "0";
-    return toFixedAmount(convertDfmToApex(tx.amount, tx.originChain), 6);
+    return toFixedAmount(
+      convertDfmToApex(tx.amount, tx.originChain),
+      displayDecimals(tx.originChain),
+    );
   }, [tx]);
 
   const tokenAmountDisplay = useMemo(() => {
@@ -214,7 +217,7 @@ export function TransactionScreen({
     if (BigInt(tx.nativeTokenAmount || "0") === BigInt(0)) return null;
     return toFixedAmount(
       convertDfmToApex(tx.nativeTokenAmount, tx.originChain),
-      6,
+      displayDecimals(tx.originChain),
     );
   }, [tx]);
 

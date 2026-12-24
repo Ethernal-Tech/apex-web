@@ -9,6 +9,7 @@ import (
 
 	eventStore "github.com/Ethernal-Tech/blockchain-event-tracker/store"
 	eventTracker "github.com/Ethernal-Tech/blockchain-event-tracker/tracker"
+	"github.com/Ethernal-Tech/cardano-api/common"
 	"github.com/Ethernal-Tech/cardano-api/core"
 	"github.com/Ethernal-Tech/ethgo"
 	"github.com/hashicorp/go-hclog"
@@ -88,7 +89,7 @@ func (s *evmRescanStore) getSafeBlock(lastProcessed uint64) (uint64, error) {
 type evmLogSubscriber struct {
 	config      *core.EvmIndexerConfig
 	events      *evmEvents
-	chainIDs    ChainIDConverter
+	chainIDs    common.ChainIDConverter
 	txsStore    BridgingTxsStore
 	gatewayAddr ethgo.Address
 	logger      hclog.Logger
@@ -158,7 +159,7 @@ type evmIndexer struct {
 	config   *core.EvmIndexerConfig
 	store    eventStore.EventTrackerStore
 	events   *evmEvents
-	chainIDs ChainIDConverter
+	chainIDs common.ChainIDConverter
 	txsStore BridgingTxsStore
 	logger   hclog.Logger
 	// logger for the event tracker library, which writes into the chain indexer log file
@@ -166,7 +167,7 @@ type evmIndexer struct {
 }
 
 func newEvmIndexer(
-	config *core.EvmIndexerConfig, store eventStore.EventTrackerStore, chainIDs ChainIDConverter,
+	config *core.EvmIndexerConfig, store eventStore.EventTrackerStore, chainIDs common.ChainIDConverter,
 	txsStore BridgingTxsStore, logger, trackerLogger hclog.Logger,
 ) (*evmIndexer, error) {
 	events, err := getEvmEvents()

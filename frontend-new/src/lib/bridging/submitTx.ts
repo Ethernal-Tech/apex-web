@@ -1,7 +1,12 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { layerZeroTransferAction } from "@/lib/api/transaction";
 import {
+  layerZeroTransferAction,
+  submitBitcoinTransactionAction,
+} from "@/lib/api/transaction";
+import {
+  ApiException,
   CreateTransactionDto,
+  CreateBitcoinTransactionFullResponseDto,
   CreateCardanoTransactionResponseDto,
   CreateSolanaTransactionFullResponseDto,
   ChainEnum,
@@ -17,7 +22,7 @@ import evmWalletHandler from "@/lib/wallet/evmWallet";
 import { Transaction } from "web3-types";
 import { toApexBridgeName, toLayerZeroChainName } from "@/lib/bridging/mode";
 import type { ISettingsState } from "@/lib/api/settings";
-import { longRetryOptions, retry } from "@/lib/wallet/utils";
+import { longRetryOptions, retry, shortRetryOptions } from "@/lib/wallet/utils";
 type SendTransactionOptions = {
   checkRevertBeforeSending?: boolean;
 };
@@ -30,6 +35,7 @@ import {
   createPendingBridgeTx,
   type PendingBridgeTx,
 } from "@/lib/bridging/pendingTx";
+import btcWalletHandler from "@/lib/wallet/btcWallet";
 import solWalletHandler from "@/lib/wallet/solWallet";
 import { waitForSolanaConfirmation } from "@/lib/bridging/solanaConfirm";
 
@@ -319,6 +325,140 @@ export const signAndSubmitSolanaTx = async (
     tokenID: isSplTokenBridge ? createResponse.bridgingTx.tokenID : 0,
     isLayerZero: false,
   });
+};
+
+const BITCOIN_SUBMIT_TRIES = 5;
+export const BITCOIN_SUBMIT_UNKNOWN_MESSAGE =
+  "The bridge did not answer, so the transaction may have been sent. Move the same funds again to send the same transaction: it can not be paid twice.";
+export const BITCOIN_SUBMIT_CHECK_MESSAGE =
+  "The transaction was refused now, but may have been sent before. Check your wallet's history before you try again.";
+export const BITCOIN_FEE_CHANGED_MESSAGE =
+  "The Bitcoin network fee went up. Check the new fee and try again.";
+
+type SignedBitcoinDeposit = {
+  psbt: string;
+  createResponse: CreateBitcoinTransactionFullResponseDto;
+};
+
+/**
+ * Deposits that got no answer. Moving the same funds again sends the same tx,
+ * since a new one would spend other coins and could be a second deposit.
+ */
+const unansweredDeposits = new Map<string, SignedBitcoinDeposit>();
+
+const depositKey = (values: CreateTransactionDto) =>
+  [
+    values.senderAddress,
+    values.destinationChain,
+    values.destinationAddress,
+    values.amount,
+    values.tokenID,
+  ].join("|");
+
+/**
+ * Broadcasting the same tx again is not an error, so a lost answer is asked for
+ * again. Only a 400 is a refusal, and only if no earlier try may have been
+ * broadcast.
+ */
+const submitBitcoinTx = async (
+  values: CreateTransactionDto,
+  { psbt, createResponse }: SignedBitcoinDeposit,
+): Promise<PendingBridgeTx> => {
+  const key = depositKey(values);
+  let mayBeSent = unansweredDeposits.has(key);
+  let refused = false;
+  unansweredDeposits.set(key, { psbt, createResponse });
+
+  const response = await tryCatchJsonByAction(
+    () =>
+      retry(
+        () => submitBitcoinTransactionAction(psbt),
+        BITCOIN_SUBMIT_TRIES,
+        shortRetryOptions.waitTime,
+        (e) => {
+          refused =
+            ApiException.isApiException(e) &&
+            (e as ApiException).status === 400;
+          mayBeSent ||= !refused;
+          return !refused;
+        },
+      ),
+    false,
+  );
+  if (response instanceof ErrorResponse) {
+    if (refused) unansweredDeposits.delete(key);
+    captureAndThrowError(
+      !refused
+        ? BITCOIN_SUBMIT_UNKNOWN_MESSAGE
+        : mayBeSent
+          ? BITCOIN_SUBMIT_CHECK_MESSAGE
+          : response.err,
+      "submitTx.ts",
+      "submitBitcoinTx",
+    );
+  }
+  unansweredDeposits.delete(key);
+
+  // not confirmed yet: that takes about an hour, which the transaction page shows
+  const { amount, bridgingFee, operationFee } = createResponse.bridgingTx;
+  return createPendingBridgeTx({
+    originChain: values.originChain as unknown as ChainEnum,
+    destinationChain: values.destinationChain as unknown as ChainEnum,
+    txHash: response.txHash,
+    senderAddress: values.senderAddress,
+    receiverAddress: values.destinationAddress,
+    amount:
+      BigInt(amount || "0") +
+      BigInt(bridgingFee || "0") +
+      BigInt(operationFee || "0"),
+    nativeTokenAmount: BigInt(0),
+    tokenID: 0,
+    isLayerZero: false,
+  });
+};
+
+/** Sends a deposit that got no answer once more; undefined if there is none. */
+export const resendBitcoinTx = async (
+  values: CreateTransactionDto,
+): Promise<PendingBridgeTx | undefined> => {
+  const deposit = unansweredDeposits.get(depositKey(values));
+  return deposit && submitBitcoinTx(values, deposit);
+};
+
+export const signAndSubmitBitcoinTx = async (
+  values: CreateTransactionDto,
+  createResponse: CreateBitcoinTransactionFullResponseDto,
+  shownNetworkFee: string | undefined,
+  updateLoadingState: (newState: UpdateSubmitLoadingState) => void,
+): Promise<PendingBridgeTx> => {
+  const { btcTx } = createResponse.bridgingTx;
+  if (!btcTx?.psbt || !btcTx.inputCount) {
+    captureAndThrowError(
+      "Missing Bitcoin psbt or inputCount in create response.",
+      "submitTx.ts",
+      "signAndSubmitBitcoinTx",
+    );
+  }
+
+  // The fee is fixed when the tx is created, not when the form showed it. Half
+  // as much again is allowed, because the fee rate moves all the time.
+  if (
+    BigInt(btcTx.txFee || "0") * BigInt(2) >
+    BigInt(shownNetworkFee || "0") * BigInt(3)
+  ) {
+    captureAndThrowError(
+      BITCOIN_FEE_CHANGED_MESSAGE,
+      "submitTx.ts",
+      "signAndSubmitBitcoinTx",
+    );
+  }
+
+  updateLoadingState({ content: "Signing the bridging transaction..." });
+  await btcWalletHandler.checkActiveAddress(values.senderAddress);
+  const psbt = await btcWalletHandler.signPsbt(btcTx.psbt, btcTx.inputCount);
+
+  updateLoadingState({ content: "Submitting the bridging transaction..." });
+  return submitBitcoinTx(values, { psbt, createResponse });
 };
 
 export const signAndSubmitLayerZeroTx = async (

@@ -25,6 +25,7 @@ const EXPLORER_URLS: {
     [ChainEnum.Scroll]: "https://scrollscan.com/",
     [ChainEnum.Unichain]: "https://unichain.blockscout.com/",
     [ChainEnum.Solana]: "https://explorer.solana.com/",
+    [ChainEnum.Bitcoin]: "https://mempool.space",
   },
   testnet: {
     [ChainEnum.Prime]: "https://beta-explorer.prime.testnet.apexfusion.org/en",
@@ -39,6 +40,7 @@ const EXPLORER_URLS: {
     [ChainEnum.Scroll]: "https://sepolia.scrollscan.com/",
     [ChainEnum.Unichain]: "https://unichain-sepolia.blockscout.com/",
     [ChainEnum.Solana]: "https://explorer.solana.com",
+    [ChainEnum.Bitcoin]: `https://mempool.space/${appSettings.bitcoinTestnet}`,
   },
 };
 
@@ -80,6 +82,7 @@ export const getExplorerTxUrl = (
     case ChainEnum.Arbitrum:
     case ChainEnum.Scroll:
     case ChainEnum.Unichain:
+    case ChainEnum.Bitcoin:
     case ChainEnum.Nexus: {
       url = `${base}/tx/${txHash}`;
       break;

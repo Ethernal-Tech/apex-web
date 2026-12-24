@@ -175,6 +175,15 @@
 			"order": 14,
 			"category": "svm",
 			"symbol": "SOL"
+		},
+		{
+			"chain": "bitcoin",
+			"label": "Bitcoin",
+			"icon": "bitcoin.svg",
+			"color": "#F7931A",
+			"order": 15,
+			"category": "utxo",
+			"symbol": "BTC"
 		}
 	]
 }

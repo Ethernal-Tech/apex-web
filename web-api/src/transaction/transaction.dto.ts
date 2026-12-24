@@ -1,10 +1,17 @@
 import { ApiExtraModels, ApiProperty } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
+	ArrayMaxSize,
+	IsArray,
 	IsEnum,
+	IsInt,
 	IsNotEmpty,
 	IsObject,
+	IsOptional,
 	IsPositive,
+	IsString,
+	Matches,
+	Min,
 	ValidateNested,
 } from 'class-validator';
 import { ChainApexBridgeEnum } from 'src/common/enum';
@@ -283,6 +290,137 @@ export class CreateSolanaTransactionFullResponseDto {
 		type: BridgingSolanaTransactionResponseDto,
 	})
 	bridgingTx: BridgingSolanaTransactionResponseDto;
+}
+
+export class BitcoinUtxoDto {
+	@Matches(/^[0-9a-fA-F]{64}$/)
+	@ApiProperty({ description: 'Transaction hash' })
+	hash: string;
+
+	@IsInt()
+	@Min(0)
+	@ApiProperty({ description: 'Output index' })
+	index: number;
+}
+
+export class CreateBitcoinTransactionDto extends CreateTransactionDto {
+	@IsOptional()
+	@Matches(/^([0-9a-fA-F]{64}|[0-9a-fA-F]{66})$/)
+	@ApiProperty({
+		description:
+			'Public key of the sender address in hex, as the wallet returns it. Required for P2SH addresses, recommended for taproot ones',
+		nullable: true,
+		required: false,
+	})
+	senderPublicKey?: string;
+
+	@IsOptional()
+	@IsArray()
+	@ArrayMaxSize(1000)
+	@ValidateNested({ each: true })
+	@Type(() => BitcoinUtxoDto)
+	@ApiProperty({
+		description:
+			'UTXOs of the sender that must not be spent, such as those that carry inscriptions or runes',
+		nullable: true,
+		required: false,
+		isArray: true,
+		type: BitcoinUtxoDto,
+	})
+	skipUtxos?: BitcoinUtxoDto[];
+}
+
+export class BitcoinTransactionResponseDto {
+	@IsNotEmpty()
+	@ApiProperty({
+		description: 'Unsigned transaction as a PSBT, encoded as base64',
+	})
+	psbt: string;
+
+	@ApiProperty({
+		description: 'Number of inputs. The sender address signs all of them',
+	})
+	inputCount: number;
+
+	@ApiProperty({ description: 'Network fee, in satoshis' })
+	txFee: string;
+
+	@ApiProperty({
+		description: 'Fee rate the network fee is computed from, in sat/vB',
+	})
+	feeRate: number;
+}
+
+@ApiExtraModels(BitcoinTransactionResponseDto)
+export class BridgingBitcoinTransactionResponseDto {
+	@IsNotEmpty()
+	@IsObject()
+	@ValidateNested()
+	@Type(() => BitcoinTransactionResponseDto)
+	@ApiProperty({
+		description: 'Bitcoin tx to be signed',
+		type: BitcoinTransactionResponseDto,
+	})
+	btcTx: BitcoinTransactionResponseDto;
+
+	@ApiProperty({ description: 'Bridging fee, in satoshis' })
+	bridgingFee: string;
+
+	@ApiProperty({ description: 'Operation fee, in satoshis' })
+	operationFee: string;
+
+	@ApiProperty({
+		description:
+			'Amount the receiver gets, in satoshis. Up to 99 satoshis lower than requested for Cardano chains, which have 6 decimals',
+	})
+	amount: string;
+
+	@ApiProperty()
+	tokenID: number;
+}
+
+@ApiExtraModels(
+	BitcoinTransactionResponseDto,
+	BridgingBitcoinTransactionResponseDto,
+)
+export class CreateBitcoinTransactionFullResponseDto {
+	@IsNotEmpty()
+	@IsObject()
+	@ValidateNested()
+	@Type(() => BridgingBitcoinTransactionResponseDto)
+	@ApiProperty({
+		description: 'Bitcoin Bridging tx',
+		type: BridgingBitcoinTransactionResponseDto,
+	})
+	bridgingTx: BridgingBitcoinTransactionResponseDto;
+}
+
+export class BitcoinTransactionFeeResponseDto {
+	@ApiProperty({
+		description: 'Network fee on the source chain, in satoshis',
+	})
+	fee: string;
+
+	@ApiProperty({ description: 'Bridging fee, in satoshis' })
+	bridgingFee: string;
+
+	@ApiProperty({ description: 'Operation fee, in satoshis' })
+	operationFee: string;
+}
+
+export class SubmitBitcoinTransactionDto {
+	@IsString()
+	@IsNotEmpty()
+	@ApiProperty({
+		description:
+			"PSBT from createBitcoin signed by the sender's wallet, encoded as base64 or hex",
+	})
+	psbt: string;
+}
+
+export class SubmitBitcoinTransactionResponseDto {
+	@ApiProperty({ description: 'Transaction hash' })
+	txHash: string;
 }
 
 export class ErrorResponseDto {

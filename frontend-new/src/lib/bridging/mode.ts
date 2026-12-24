@@ -44,6 +44,7 @@ export function isApexBridgeChain(chain: ChainEnum): boolean {
     case ChainEnum.Scroll:
     case ChainEnum.Unichain:
     case ChainEnum.Solana:
+    case ChainEnum.Bitcoin:
       return true;
     default:
       return false; // bsc / base → false

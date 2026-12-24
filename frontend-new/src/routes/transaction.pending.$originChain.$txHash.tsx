@@ -30,7 +30,7 @@ const POLL_INTERVAL_MS = 2000;
 // after this long the page tells the user that recording takes longer than usual
 const SLOW_AFTER_MS = 5 * 60 * 1000;
 
-// hex hash (cardano, evm) or base58 signature (solana)
+// hex hash (cardano, evm, bitcoin) or base58 signature (solana)
 const TX_HASH_REGEX = /^(0x)?[0-9a-fA-F]{64}$|^[1-9A-HJ-NP-Za-km-z]{64,90}$/;
 
 const chainValues = new Set<string>(Object.values(ChainEnum));

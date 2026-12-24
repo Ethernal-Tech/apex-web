@@ -1,7 +1,18 @@
 import { isAddress } from "web3-validator";
 import { isValidSolanaOnCurveAddress } from "@/lib/wallet/solanaAddress";
 import { BridgingModeEnum, getBridgingMode } from "@/lib/bridging/mode";
-import { isCardanoChain, isEvmChain, isSolanaChain } from "@/lib/chains";
+import {
+  isBitcoinTransfer,
+  validateBitcoinPayoutDust,
+  validateBitcoinTransferAmount,
+} from "@/lib/bridging/bitcoinAmount";
+import {
+  isBitcoinChain,
+  isCardanoChain,
+  isEvmChain,
+  isSolanaChain,
+} from "@/lib/chains";
+import { parseBitcoinAddress } from "@/lib/wallet/bitcoinAddress";
 import {
   BridgingSettingsTokenPairDto,
   ChainEnum,
@@ -46,7 +57,15 @@ export const validateSubmitTxInputs = (
   tokenID: number,
 ): string | undefined =>
   validateBridgeAmount(settings, srcChain, dstChain, BigInt(amount), tokenID) ??
-  validateDestinationAddress(settings, srcChain, dstChain, dstAddr, tokenID);
+  validateDestinationAddress(settings, srcChain, dstChain, dstAddr, tokenID) ??
+  (isBitcoinChain(dstChain)
+    ? validateBitcoinPayoutDust(
+        srcChain,
+        dstAddr,
+        BigInt(amount),
+        appSettings.isMainnet,
+      )
+    : undefined);
 
 /** Direction/token support and min/max amount checks. */
 export function validateBridgeAmount(
@@ -110,6 +129,10 @@ export function validateDestinationAddress(
     }
   } else if (isSolanaChain(dstChain)) {
     if (!isValidSolanaOnCurveAddress(dstAddr)) {
+      return INVALID_ADDRESS_ERROR;
+    }
+  } else if (isBitcoinChain(dstChain)) {
+    if (!parseBitcoinAddress(dstAddr, appSettings.isMainnet)) {
       return INVALID_ADDRESS_ERROR;
     }
   }
@@ -181,6 +204,17 @@ function skylineAmountValidation(
   }
 
   const isCurrencyBridging = tokenID === srcCurrencyID;
+  if (isBitcoinTransfer(srcChain, dstChain)) {
+    return validateBitcoinTransferAmount(
+      settings.bridgingSettings,
+      srcChain,
+      dstChain,
+      amount,
+      isCurrencyBridging,
+      tokenInfo.label,
+    );
+  }
+
   const isWrappedCurrencyBridging =
     !isCurrencyBridging && tokenPair.dstTokenID === dstCurrencyID;
 

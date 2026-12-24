@@ -3,7 +3,12 @@ import {
   calculateTokenUtxoMinValue,
   createUtxo,
 } from "@/lib/cardano/utxoMinValue";
-import { isCardanoChain, isEvmChain, isSolanaChain } from "@/lib/chains";
+import {
+  isBitcoinChain,
+  isCardanoChain,
+  isEvmChain,
+  isSolanaChain,
+} from "@/lib/chains";
 import { getTokenConfig } from "@/lib/tokens";
 import type { SettingsResponse } from "@/lib/api/settings";
 
@@ -25,6 +30,7 @@ export function getDefaultBridgeTxFee(params: {
   if (
     isEvmChain(chain) ||
     isSolanaChain(chain) ||
+    isBitcoinChain(chain) ||
     !sourceTokenID ||
     currencyID === undefined ||
     sourceTokenID === currencyID
