@@ -16,6 +16,7 @@ import {
 import { BadRequestException } from '@nestjs/common';
 import { areChainsEqual } from '../chainUtils';
 import { isValidSolanaOnCurveAddress } from '../solanaAddress';
+import { parseBitcoinAddress } from './bitcoinAddress';
 import { ChainApexBridgeEnum } from '../../common/enum';
 
 const NewStakeCredential = (
@@ -172,6 +173,14 @@ export function ValidateSolanaAddress(rawAddress: string) {
 	if (!isValidSolanaOnCurveAddress(rawAddress)) {
 		throw new BadRequestException(
 			`Invalid Solana destination address: ${rawAddress}`,
+		);
+	}
+}
+
+export function ValidateBitcoinAddress(rawAddress: string, isMainnet: boolean) {
+	if (!parseBitcoinAddress(rawAddress, isMainnet)) {
+		throw new BadRequestException(
+			`Invalid Bitcoin destination address: ${rawAddress}`,
 		);
 	}
 }

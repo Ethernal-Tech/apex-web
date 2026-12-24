@@ -317,8 +317,8 @@ export class LockedTokensService {
 				allowedBridgingModes,
 			);
 
-		// EVM and Solana chains are absent from cardano-api's locked tokens, which
-		// reads UTxO bridging addresses only. Merged per token so that an
+		// EVM, Solana and Bitcoin chains are absent from cardano-api's locked tokens,
+		// which reads Cardano bridging addresses only. Merged per token so that an
 		// overlapping chain name could never drop the Cardano side.
 		const multiChain = await this.multiChainTvl.getLockedTokens();
 		const chains = { ...lockedTokens.chains };

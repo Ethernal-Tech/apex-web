@@ -5,6 +5,8 @@ import (
 	"path"
 	"time"
 
+	btccommon "github.com/Ethernal-Tech/bitcoin-infrastructure/common"
+	bitcointx "github.com/Ethernal-Tech/cardano-api/bitcoin"
 	cardanotx "github.com/Ethernal-Tech/cardano-api/cardano"
 	"github.com/Ethernal-Tech/cardano-api/common"
 	"github.com/Ethernal-Tech/cardano-api/core"
@@ -86,6 +88,11 @@ type skylineGenerateConfigsParams struct {
 	unichainIsEnabled bool
 
 	solanaIsEnabled bool
+
+	bitcoinIsEnabled bool
+	bitcoinNetwork   string
+	bitcoinAPIURL    string
+	chainIDsConfig   string
 
 	logsPath         string
 	utxoCacheTimeout time.Duration
@@ -195,7 +202,7 @@ func (p *skylineGenerateConfigsParams) validateFlags() error {
 		return fmt.Errorf("specify at least one %s", apiKeysFlag)
 	}
 
-	return nil
+	return p.validateBitcoinFlags()
 }
 
 func (p *skylineGenerateConfigsParams) setFlags(cmd *cobra.Command) {
@@ -446,6 +453,31 @@ func (p *skylineGenerateConfigsParams) setFlags(cmd *cobra.Command) {
 		solanaIsEnabledFlagDesc,
 	)
 
+	cmd.Flags().BoolVar(
+		&p.bitcoinIsEnabled,
+		bitcoinIsEnabledFlag,
+		false,
+		bitcoinIsEnabledFlagDesc,
+	)
+	cmd.Flags().StringVar(
+		&p.bitcoinNetwork,
+		bitcoinNetworkFlag,
+		"",
+		bitcoinNetworkFlagDesc,
+	)
+	cmd.Flags().StringVar(
+		&p.bitcoinAPIURL,
+		bitcoinAPIURLFlag,
+		"",
+		bitcoinAPIURLFlagDesc,
+	)
+	cmd.Flags().StringVar(
+		&p.chainIDsConfig,
+		chainIDsConfigFlag,
+		"",
+		chainIDsConfigFlagDesc,
+	)
+
 	cmd.Flags().StringVar(
 		&p.logsPath,
 		logsPathFlag,
@@ -603,7 +635,9 @@ func (p *skylineGenerateConfigsParams) Execute(
 				IsEnabled: p.solanaIsEnabled,
 			},
 		},
-		UtxoCacheTimeout: p.utxoCacheTimeout,
+		BitcoinChains:      p.bitcoinChains(),
+		ChainIDsConfigPath: p.chainIDsConfig,
+		UtxoCacheTimeout:   p.utxoCacheTimeout,
 		OracleAPI: core.OracleAPISettings{
 			URL:    p.oracleAPIURL,
 			APIKey: p.oracleAPIKey,
@@ -659,4 +693,42 @@ func (p *skylineGenerateConfigsParams) Execute(
 	return &CmdResult{
 		configPath: configPath,
 	}, nil
+}
+
+// bitcoinChains returns nothing if bitcoin is not enabled: a defined chain needs the network, the API and
+// a direction config on the oracle
+func (p *skylineGenerateConfigsParams) bitcoinChains() map[string]*core.BitcoinChainConfig {
+	if !p.bitcoinIsEnabled {
+		return nil
+	}
+
+	return map[string]*core.BitcoinChainConfig{
+		common.ChainIDStrBitcoin: {
+			ChainSpecific: &bitcointx.BitcoinChainConfig{
+				Network: btccommon.Network(p.bitcoinNetwork),
+				APIURL:  p.bitcoinAPIURL,
+			},
+			IsEnabled: true,
+		},
+	}
+}
+
+func (p *skylineGenerateConfigsParams) validateBitcoinFlags() error {
+	if !p.bitcoinIsEnabled {
+		return nil
+	}
+
+	if _, err := btccommon.ParseNetwork(p.bitcoinNetwork); err != nil {
+		return fmt.Errorf("invalid %s: %w", bitcoinNetworkFlag, err)
+	}
+
+	if !common.IsValidHTTPURL(p.bitcoinAPIURL) {
+		return fmt.Errorf("invalid %s: %s", bitcoinAPIURLFlag, p.bitcoinAPIURL)
+	}
+
+	if p.chainIDsConfig == "" {
+		return fmt.Errorf("missing %s", chainIDsConfigFlag)
+	}
+
+	return nil
 }

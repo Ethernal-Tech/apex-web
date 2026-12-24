@@ -3,7 +3,7 @@ import { ed25519 } from '@noble/curves/ed25519';
 const BASE58_ALPHABET =
 	'123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
 
-function decodeBase58(input: string): Uint8Array {
+export function decodeBase58(input: string): Uint8Array {
 	const bytes: number[] = [0];
 	for (const char of input) {
 		const value = BASE58_ALPHABET.indexOf(char);

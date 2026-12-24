@@ -145,7 +145,8 @@ func GetAllBridgingAddress(
 func GetMinColoredCoinsAllowedToBridge(
 	chainIDSrc, chainIDDst string, settings core.SkylineBridgingSettings,
 ) (*big.Int, error) {
-	if !common.IsCardanoChainID(chainIDSrc) && !common.IsSolanaChainID(chainIDSrc) {
+	if !common.IsCardanoChainID(chainIDSrc) && !common.IsSolanaChainID(chainIDSrc) &&
+		!common.IsBitcoinChainID(chainIDSrc) {
 		return nil, fmt.Errorf("unsupported source chain: %q", chainIDSrc)
 	}
 
@@ -188,6 +189,7 @@ const (
 	tokenRepDfm tokenRepresentation = iota
 	tokenRepLamports
 	tokenRepWei
+	tokenRepSats
 )
 
 func tokenRepresentationForChainID(chainID string) (tokenRepresentation, error) {
@@ -198,6 +200,8 @@ func tokenRepresentationForChainID(chainID string) (tokenRepresentation, error) 
 		return tokenRepWei, nil
 	case common.IsSolanaChainID(chainID):
 		return tokenRepLamports, nil
+	case common.IsBitcoinChainID(chainID):
+		return tokenRepSats, nil
 	default:
 		return 0, fmt.Errorf("unknown chain id: %q", chainID)
 	}
@@ -232,6 +236,8 @@ func convertColoredCoinsAmount(
 			return common.DfmToWei(amount), nil
 		case tokenRepLamports:
 			return common.DfmToLamports(amount), nil
+		case tokenRepSats:
+			return common.DfmToSats(amount), nil
 		}
 	case tokenRepWei:
 		switch to {
@@ -239,6 +245,8 @@ func convertColoredCoinsAmount(
 			return common.WeiToDfm(amount), nil
 		case tokenRepLamports:
 			return common.WeiToLamports(amount), nil
+		case tokenRepSats:
+			return common.WeiToSatsCeil(amount), nil
 		}
 	case tokenRepLamports:
 		switch to {
@@ -246,6 +254,17 @@ func convertColoredCoinsAmount(
 			return common.LamportsToDfm(amount), nil
 		case tokenRepWei:
 			return common.LamportsToWei(amount), nil
+		case tokenRepSats:
+			return common.LamportsToSatsCeil(amount), nil
+		}
+	case tokenRepSats:
+		switch to {
+		case tokenRepDfm:
+			return common.SatsToDfmCeil(amount), nil
+		case tokenRepWei:
+			return common.SatsToWei(amount), nil
+		case tokenRepLamports:
+			return common.SatsToLamports(amount), nil
 		}
 	}
 

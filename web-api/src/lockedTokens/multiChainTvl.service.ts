@@ -6,9 +6,12 @@ import { SettingsService } from 'src/settings/settings.service';
 import { BridgingSettingsTokenDto } from 'src/settings/settings.dto';
 import {
 	getSkylineNativeTokenWalletAddress,
-	Lovelace,
+	isChainCurrency,
 } from 'src/settings/utils';
+import { getBridgingAddresses } from 'src/settings/bridgingAddresses.helper';
 import { ChainEnum } from 'src/common/enum';
+import { fetchBitcoinAddressBalance } from 'src/balance/balance.bitcoin';
+import { isBitcoinChain } from 'src/utils/chainUtils';
 import { rawToDfm } from 'src/utils/generalUtils';
 import { isEvmAddress } from 'src/utils/evmRpc';
 import {
@@ -41,6 +44,8 @@ const PARTIAL_CACHE_TTL_MS = 5_000;
 /** EVM native currency, and Solana lamports. */
 const EVM_CURRENCY_DECIMALS = 18;
 const SOL_DECIMALS = 9;
+const BTC_DECIMALS = 8;
+const BITCOIN_BALANCE_TIMEOUT_MS = 10_000;
 /** Courtesy gap between token reads, for rate-limited public endpoints. */
 const TOKEN_READ_DELAY_MS = 60;
 
@@ -59,15 +64,15 @@ type TokenToRead = {
 /**
  * Locked balances for the chains cardano-api does not cover.
  *
- * cardano-api's `GetLockedTokens` reads UTxO bridging addresses only, so EVM
- * and Solana chains never appear in it. This reads them the equivalent way -
+ * cardano-api's `GetLockedTokens` reads Cardano bridging addresses only, so EVM,
+ * Solana and Bitcoin chains never appear in it. This reads them the equivalent way -
  * the account that actually holds the locked funds, one balance per configured
  * token - and returns the same nested shape so the two merge.
  *
  * Which tokens count is decided by the settings, per (chain, token) pair: the
- * chain's currency (`chainSpecific === 'lovelace'`) always, and any other token
- * only when `lockUnlock` is true. A minted/burned token is backed by collateral
- * held on the source chain, so counting it here would double-count the asset.
+ * chain's currency always, and any other token only when `lockUnlock` is true. A
+ * minted/burned token is backed by collateral held on the source chain, so
+ * counting it here would double-count the asset.
  */
 @Injectable()
 export class MultiChainTvlService {
@@ -117,7 +122,7 @@ export class MultiChainTvlService {
 
 		const perChain = await Promise.allSettled(
 			Object.keys(directionConfig).map(async (chain) => {
-				const tokens = this.tokensToRead(directionConfig[chain]?.tokens);
+				const tokens = this.tokensToRead(chain, directionConfig[chain]?.tokens);
 				if (tokens.length === 0) {
 					return null;
 				}
@@ -127,6 +132,10 @@ export class MultiChainTvlService {
 						chain,
 						result: await this.readSolanaChain(chain, tokens, errors),
 					};
+				}
+
+				if (isBitcoinChain(chain as ChainEnum)) {
+					return { chain, result: await this.readBitcoinChain(chain, tokens) };
 				}
 
 				const rpcUrl = this.evmRpcUrl(chain);
@@ -189,13 +198,14 @@ export class MultiChainTvlService {
 	 * minted on another.
 	 */
 	private tokensToRead(
+		chain: string,
 		tokens: Record<number, BridgingSettingsTokenDto> | undefined,
 	): TokenToRead[] {
 		return Object.entries(tokens ?? {})
 			.map(([tokenID, token]) => ({
 				tokenID,
 				chainSpecific: token?.chainSpecific ?? '',
-				isCurrency: token?.chainSpecific === Lovelace,
+				isCurrency: isChainCurrency(chain, token?.chainSpecific),
 				lockUnlock: !!token?.lockUnlock,
 			}))
 			.filter(
@@ -290,6 +300,34 @@ export class MultiChainTvlService {
 		this.decimalsCache.set(key, decimals);
 
 		return decimals;
+	}
+
+	/** The bitcoins on the bridging addresses, both read through cardano-api. */
+	private async readBitcoinChain(
+		chain: string,
+		tokens: TokenToRead[],
+	): Promise<Record<string, Record<string, string>>> {
+		const currency = tokens.find((token) => token.isCurrency);
+		if (!currency) {
+			return {};
+		}
+
+		const url = this.appConfig.cardanoSkylineApiUrl;
+		const apiKey = process.env.CARDANO_API_SKYLINE_API_KEY;
+		const holders: Record<string, string> = {};
+
+		for (const address of await getBridgingAddresses(url, apiKey, chain)) {
+			const { amount } = await fetchBitcoinAddressBalance(
+				url,
+				apiKey,
+				chain,
+				address,
+				BITCOIN_BALANCE_TIMEOUT_MS,
+			);
+			holders[address] = rawToDfm(BigInt(amount), BTC_DECIMALS);
+		}
+
+		return { [currency.tokenID]: holders };
 	}
 
 	/**

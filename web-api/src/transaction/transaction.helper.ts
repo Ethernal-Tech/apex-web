@@ -17,6 +17,7 @@ import {
 import web3, { Web3 } from 'web3';
 import { isAddress } from 'web3-validator';
 import {
+	isBitcoinChain,
 	isCardanoChain,
 	isEvmChain,
 	isSolanaChain,
@@ -35,7 +36,9 @@ import {
 	convertDfmToWei,
 	getUrlAndApiKey,
 	convertLamportsToWei,
+	convertSatsToWei,
 } from 'src/utils/generalUtils';
+import { parseBitcoinAddress } from 'src/utils/Address/bitcoinAddress';
 import { Utxo } from 'src/blockchain/dto';
 import { getAppConfig } from 'src/appConfig/appConfig';
 import {
@@ -149,6 +152,60 @@ export const getCardanoBridgingTxFee = async (
 	}
 };
 
+/**
+ * The oracle refunds a request to Bitcoin that breaks any of these rules. For the other source chains
+ * cardano-api checks them.
+ */
+const validateBitcoinPayout = (
+	dto: CreateTransactionDto,
+	bridgingSettings: BridgingSettingsDto,
+	isWrappedCurrencyBridging: boolean,
+	isMainnet: boolean,
+) => {
+	if (!isWrappedCurrencyBridging) {
+		throw new BadRequestException(
+			`Only wrapped bitcoin can be bridged to ${dto.destinationChain}`,
+		);
+	}
+
+	const address = parseBitcoinAddress(dto.destinationAddress, isMainnet);
+	if (!address) {
+		throw new BadRequestException(
+			`Invalid Bitcoin destination address: ${dto.destinationAddress}`,
+		);
+	}
+
+	const amount = BigInt(dto.amount);
+	const weiPerSat = BigInt(convertSatsToWei('1'));
+	if (amount % weiPerSat !== BigInt(0)) {
+		throw new BadRequestException(
+			`Amount: ${amount} is not a whole number of satoshis`,
+		);
+	}
+
+	const sats = amount / weiPerSat;
+	if (sats < address.dustLimit) {
+		throw new BadRequestException(
+			`Amount: ${sats} satoshis is less than the ${address.dustLimit} this address can receive`,
+		);
+	}
+
+	const maxSats =
+		bridgingSettings.bitcoinMaxAmountAllowedToBridgeSats?.[
+			dto.destinationChain
+		];
+	if (!maxSats) {
+		throw new InternalServerErrorException(
+			`No maximum amount for chain: ${dto.destinationChain}`,
+		);
+	}
+	if (sats > BigInt(maxSats)) {
+		throw new BadRequestException(
+			`Amount: ${sats} satoshis more than max allowed: ${maxSats}`,
+		);
+	}
+};
+
 export const createEthBridgingTx = (
 	dto: CreateTransactionDto,
 	bridgingMode: BridgingModeEnum,
@@ -192,7 +249,25 @@ export const createEthBridgingTx = (
 	const destChain = dto.destinationChain as ChainEnum;
 
 	let minValue: bigint;
-	if (isSolanaChain(destChain)) {
+	if (isBitcoinChain(destChain)) {
+		validateBitcoinPayout(
+			dto,
+			bridgingSettings,
+			isWrappedCurrencyBridging,
+			appConfig.app.isMainnet,
+		);
+
+		const minValueSrc = BigInt(
+			bridgingSettings.minColCoinsAllowedToBridge[dto.originChain] || '0',
+		);
+		const minValueDst = BigInt(
+			convertSatsToWei(
+				bridgingSettings.minColCoinsAllowedToBridge[destChain] || '0',
+			),
+		);
+
+		minValue = minValueSrc > minValueDst ? minValueSrc : minValueDst;
+	} else if (isSolanaChain(destChain)) {
 		minValue = BigInt(
 			convertLamportsToWei(
 				bridgingSettings.minColCoinsAllowedToBridge[dto.destinationChain],
@@ -242,7 +317,7 @@ export const createEthBridgingTx = (
 		ValidateEVMAddress(dto.destinationAddress);
 	} else if (isSolanaChain(destChain)) {
 		ValidateSolanaAddress(dto.destinationAddress);
-	} else {
+	} else if (!isBitcoinChain(destChain)) {
 		throw new BadRequestException(
 			`Unsupported destination chain: ${dto.destinationChain}`,
 		);

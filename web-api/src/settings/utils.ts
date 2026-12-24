@@ -3,8 +3,19 @@ import {
 	BridgingSettingsEcosystemTokenDto,
 } from './settings.dto';
 import { getSkylineEvmAddresses } from './gatewayAddresses.helper';
+import { ChainEnum } from 'src/common/enum';
+import { isBitcoinChain } from 'src/utils/chainUtils';
 
 export const Lovelace = 'lovelace';
+const BitcoinCurrency = 'btc';
+
+/** True if `chainSpecific` is the name the settings give to the chain's own currency */
+export const isChainCurrency = (
+	chain: string,
+	chainSpecific: string | undefined,
+): boolean =>
+	chainSpecific ===
+	(isBitcoinChain(chain as ChainEnum) ? BitcoinCurrency : Lovelace);
 
 export const getCurrencyIDFromDirectionConfig = (
 	dirConfig: {
@@ -16,9 +27,8 @@ export const getCurrencyIDFromDirectionConfig = (
 		return;
 	}
 
-	const currencyID = Object.keys(dirConfig[chain].tokens).find(
-		(x: string) =>
-			(dirConfig[chain].tokens[+x] || {}).chainSpecific === Lovelace,
+	const currencyID = Object.keys(dirConfig[chain].tokens).find((x: string) =>
+		isChainCurrency(chain, dirConfig[chain].tokens[+x]?.chainSpecific),
 	);
 
 	return currencyID ? +currencyID : undefined;
