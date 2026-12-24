@@ -2,11 +2,13 @@ import { BadRequestException, Injectable } from '@nestjs/common';
 import { AppConfigService } from 'src/appConfig/appConfig.service';
 import { ChainApexBridgeEnum, ChainEnum } from 'src/common/enum';
 import {
+	ValidateBitcoinAddress,
 	ValidateCardanoAddress,
 	ValidateEVMAddress,
 	ValidateSolanaAddress,
 } from 'src/utils/Address/addreses';
 import {
+	isBitcoinChain,
 	isCardanoChain,
 	isEvmChain,
 	isSolanaChain,
@@ -15,6 +17,7 @@ import { AddressBalanceDto } from './balance.dto';
 import { fetchCardanoAddressBalance } from './balance.cardano';
 import { fetchEvmAddressBalance } from './balance.evm';
 import { fetchSolanaAddressBalance } from './balance.solana';
+import { fetchBitcoinAddressBalance } from './balance.bitcoin';
 
 const REQUEST_TIMEOUT_MS = 15_000;
 
@@ -84,6 +87,18 @@ export class BalanceService {
 				REQUEST_TIMEOUT_MS,
 			);
 			return { chain, address, ...result };
+		}
+
+		if (isBitcoinChain(chain)) {
+			ValidateBitcoinAddress(address, isMainnet);
+			const { amount } = await fetchBitcoinAddressBalance(
+				this.appConfig.cardanoSkylineApiUrl,
+				process.env.CARDANO_API_SKYLINE_API_KEY,
+				chain,
+				address,
+				REQUEST_TIMEOUT_MS,
+			);
+			return { chain, address, amount, tokens: [] };
 		}
 
 		if (isCardanoChain(chain)) {

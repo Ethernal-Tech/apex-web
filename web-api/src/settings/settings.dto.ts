@@ -187,6 +187,24 @@ export class BridgingSettingsDto {
 		type: BridgingSettingsEcosystemTokenDto,
 	})
 	ecosystemTokens: BridgingSettingsEcosystemTokenDto[];
+
+	@ApiProperty({
+		description:
+			'For each Bitcoin chain, the number of confirmations a deposit needs',
+		type: Object,
+		additionalProperties: { type: 'number' },
+		required: false,
+	})
+	bitcoinConfirmationBlockCount?: { [key: string]: number };
+
+	@ApiProperty({
+		description:
+			'For each Bitcoin chain, the maximum value of a bridging request to or from it, in satoshis',
+		type: Object,
+		additionalProperties: { type: 'number' },
+		required: false,
+	})
+	bitcoinMaxAmountAllowedToBridgeSats?: { [key: string]: number };
 }
 
 export class ReactorOnlyBridgingSettingsDto {

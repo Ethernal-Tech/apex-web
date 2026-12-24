@@ -15,6 +15,11 @@ import {
 	CardanoTransactionFeeResponseDto,
 	CreateSolanaTransactionFullResponseDto,
 	SolanaTxStatusResponseDto,
+	BitcoinTransactionFeeResponseDto,
+	CreateBitcoinTransactionDto,
+	CreateBitcoinTransactionFullResponseDto,
+	SubmitBitcoinTransactionDto,
+	SubmitBitcoinTransactionResponseDto,
 } from './transaction.dto';
 import { ApiResponse, ApiTags, ApiOperation, ApiQuery } from '@nestjs/swagger';
 import { ChainEnum } from 'src/common/enum';
@@ -124,6 +129,72 @@ export class TransactionController {
 		@Body() model: CreateTransactionDto,
 	): Promise<CreateSolanaTransactionFullResponseDto> {
 		return await this.transactionService.createSolana(model);
+	}
+
+	@ApiOperation({
+		summary: 'Create a Bitcoin bridging transaction',
+		description:
+			'Builds a deposit as an unsigned PSBT. The sender signs it, without broadcasting, and passes it to submitBitcoin. All amounts are in satoshis.',
+	})
+	@ApiResponse({
+		status: HttpStatus.OK,
+		type: CreateBitcoinTransactionFullResponseDto,
+		description: 'Success',
+	})
+	@ApiResponse({
+		status: HttpStatus.BAD_REQUEST,
+		description: 'Bad Request',
+	})
+	@HttpCode(HttpStatus.OK)
+	@Post('createBitcoin')
+	async createBitcoin(
+		@Body() model: CreateBitcoinTransactionDto,
+	): Promise<CreateBitcoinTransactionFullResponseDto> {
+		return await this.transactionService.createBitcoin(model);
+	}
+
+	@ApiOperation({
+		summary: 'Get fees required for a Bitcoin bridging transaction',
+		description:
+			'Returns the network, bridging and operation fee, in satoshis, that the sender pays on top of the bridged amount.',
+	})
+	@ApiResponse({
+		status: HttpStatus.OK,
+		type: BitcoinTransactionFeeResponseDto,
+		description: 'Success',
+	})
+	@ApiResponse({
+		status: HttpStatus.BAD_REQUEST,
+		description: 'Bad Request',
+	})
+	@HttpCode(HttpStatus.OK)
+	@Post('getBitcoinTxFee')
+	async getBitcoinTxFee(
+		@Body() model: CreateBitcoinTransactionDto,
+	): Promise<BitcoinTransactionFeeResponseDto> {
+		return await this.transactionService.getBitcoinTxFee(model);
+	}
+
+	@ApiOperation({
+		summary: 'Broadcast a signed Bitcoin bridging transaction',
+		description:
+			'Proxied to cardano-api, which checks that the transaction is a deposit to the current bridging address. Sending the same transaction again is not an error.',
+	})
+	@ApiResponse({
+		status: HttpStatus.OK,
+		type: SubmitBitcoinTransactionResponseDto,
+		description: 'Success',
+	})
+	@ApiResponse({
+		status: HttpStatus.BAD_REQUEST,
+		description: 'Bad Request',
+	})
+	@HttpCode(HttpStatus.OK)
+	@Post('submitBitcoin')
+	async submitBitcoin(
+		@Body() model: SubmitBitcoinTransactionDto,
+	): Promise<SubmitBitcoinTransactionResponseDto> {
+		return await this.transactionService.submitBitcoin(model);
 	}
 
 	@ApiOperation({
