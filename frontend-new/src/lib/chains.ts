@@ -58,6 +58,10 @@ export function isSolanaChain(chain: string): boolean {
   return chain === ChainEnum.Solana;
 }
 
+export function isBitcoinChain(chain: string): boolean {
+  return chain === ChainEnum.Bitcoin;
+}
+
 /** Input hint for a destination address on this chain. */
 export function resolveDestinationAddressPlaceholder(
   chain: string,
@@ -65,6 +69,7 @@ export function resolveDestinationAddressPlaceholder(
 ): string {
   if (isEvmChain(chain)) return "0x…";
   if (isSolanaChain(chain)) return "base58…";
+  if (isBitcoinChain(chain)) return isMainnet ? "bc1…" : "tb1…";
   if (isCardanoChain(chain)) {
     // Vector is always mainnet-style; prime/cardano follow the build network.
     const useAddr = isMainnet || chain === ChainEnum.Vector;

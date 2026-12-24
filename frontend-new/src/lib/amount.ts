@@ -1,5 +1,10 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { isCardanoChain, isEvmChain, isSolanaChain } from "@/lib/chains";
+import {
+  isBitcoinChain,
+  isCardanoChain,
+  isEvmChain,
+  isSolanaChain,
+} from "@/lib/chains";
 import type { ChainEnum } from "@/swagger/apexBridgeApiService";
 import Web3 from "web3";
 import type { Numbers } from "web3-types";
@@ -30,6 +35,7 @@ export function convertDfmToDisplay(
   if (isEvmChain(chain)) return fromWei(raw, "ether");
   if (isCardanoChain(chain)) return fromWei(raw, "lovelace");
   if (isSolanaChain(chain)) return fromWei(raw, 9);
+  if (isBitcoinChain(chain)) return convertSatsToBtc(raw);
   return raw;
 }
 
@@ -51,6 +57,11 @@ export const convertSolanaDfmToApex = (dfm: string | number): string =>
 export const convertApexToSolanaDfm = (apex: string | number): string =>
   toWei(apex, 9);
 
+export const convertSatsToBtc = (sats: string | number): string =>
+  fromWei(sats, 8);
+
+const convertBtcToSats = (btc: string | number): string => toWei(btc, 8);
+
 export const convertWeiToDfm = (wei: Numbers): string => fromWei(wei, 12);
 
 export const convertDfmToWei = (dfm: Numbers): string => toWei(dfm, 12);
@@ -70,6 +81,7 @@ export const convertWeiToDfmByChain = (
 ) => {
   if (isCardanoChain(chain)) return convertWeiToDfm(wei);
   if (isSolanaChain(chain)) return convertWeiToLamports(wei);
+  if (isBitcoinChain(chain)) return fromWei(wei, 10);
   return wei;
 };
 
@@ -82,6 +94,7 @@ export const convertDfmToApex = (
   if (isEvmChain(network)) return convertEvmDfmToApex(dfm);
   if (isCardanoChain(network)) return convertUtxoDfmToApex(dfm);
   if (isSolanaChain(network)) return convertSolanaDfmToApex(dfm);
+  if (isBitcoinChain(network)) return convertSatsToBtc(dfm);
   return dfm;
 };
 
@@ -94,6 +107,7 @@ export const convertApexToDfm = (
   if (isEvmChain(network)) return convertApexToEvmDfm(apex);
   if (isCardanoChain(network)) return convertApexToUtxoDfm(apex);
   if (isSolanaChain(network)) return convertApexToSolanaDfm(apex);
+  if (isBitcoinChain(network)) return convertBtcToSats(apex);
   return apex;
 };
 
@@ -101,6 +115,34 @@ export const convertApexToWei = (apex: string | number): string => {
   if (typeof apex === "number") apex = apex.toString();
   return toWei(apex, "ether");
 };
+
+/** Decimals of the amounts a chain can hold. */
+function chainDecimals(chain: string): number {
+  if (isCardanoChain(chain)) return 6;
+  if (isBitcoinChain(chain)) return 8;
+  if (isSolanaChain(chain)) return 9;
+  return 18;
+}
+
+/** Wei (18 decimals) in the smallest unit of a chain. */
+export const weiPerChainUnit = (chain: string): bigint =>
+  BigInt(10) ** BigInt(18 - chainDecimals(chain));
+
+/**
+ * Decimals to show an amount on this chain with. Six are enough for every token
+ * but bitcoin, where the sixth decimal is already worth a fee.
+ */
+export const displayDecimals = (chain: string | undefined): number =>
+  chain && isBitcoinChain(chain) ? 8 : 6;
+
+/**
+ * Decimals the amount of a transfer between two chains can have: a transfer from
+ * or to Bitcoin pays out exactly what both of its chains can represent.
+ */
+export const transferDecimals = (srcChain: string, dstChain: string): number =>
+  isBitcoinChain(srcChain) || isBitcoinChain(dstChain)
+    ? Math.min(chainDecimals(srcChain), chainDecimals(dstChain))
+    : 6;
 
 export function toFixedAmount(n: number | string, decimals: number): string {
   return (+n).toFixed(decimals);

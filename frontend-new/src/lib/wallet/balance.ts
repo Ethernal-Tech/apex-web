@@ -1,8 +1,9 @@
 import { fetchAddressBalance } from "@/lib/api/balance";
 import type { SettingsResponse } from "@/lib/api/settings";
 import { createUtxo, type SimpleUtxo } from "@/lib/cardano/utxoMinValue";
-import { isEvmChain, isSolanaChain } from "@/lib/chains";
+import { isBitcoinChain, isEvmChain, isSolanaChain } from "@/lib/chains";
 import { getCurrencyID, getTokenConfig, LovelaceTokenName } from "@/lib/tokens";
+import btcWalletHandler from "@/lib/wallet/btcWallet";
 import cardanoWalletHandler from "@/lib/wallet/cardanoWallet";
 import { UtxoRetrieverEnum } from "@/lib/wallet/enums";
 import { captureException } from "@/lib/wallet/errors";
@@ -20,11 +21,11 @@ export type WalletBalanceState = {
 };
 
 const WALLET_UPDATE_BALANCE_INTERVAL = 5000;
-// also Solana: its balance comes from web-api, which reads RPC for all users
+// also Solana and Bitcoin: their balance comes from web-api, which asks a node for all users
 const DEFAULT_UPDATE_BALANCE_INTERVAL = 30000;
 
 export function getUpdateBalanceInterval(srcChain: string | undefined): number {
-  if (!srcChain || isSolanaChain(srcChain)) {
+  if (!srcChain || isSolanaChain(srcChain) || isBitcoinChain(srcChain)) {
     return DEFAULT_UPDATE_BALANCE_INTERVAL;
   }
 
@@ -82,6 +83,27 @@ async function fetchSolanaWalletBalances(
     chain: srcChain,
     address,
     tokens: splMints.length > 0 ? splMints : undefined,
+  });
+
+  return mapApiBalanceToWalletBalances(
+    settings,
+    srcChain,
+    dirTokens,
+    currencyID,
+    data,
+  );
+}
+
+/** Bitcoin: web-api only, so that it is the balance the deposit is built from. */
+async function fetchBitcoinWalletBalances(
+  settings: SettingsResponse,
+  srcChain: string,
+  dirTokens: number[],
+  currencyID: number | undefined,
+): Promise<WalletBalances> {
+  const data = await fetchAddressBalance({
+    chain: srcChain,
+    address: btcWalletHandler.getAddress(),
   });
 
   return mapApiBalanceToWalletBalances(
@@ -309,6 +331,17 @@ export async function fetchWalletBalances(
   if (isSolanaChain(srcChain)) {
     return {
       balance: await fetchSolanaWalletBalances(
+        settings,
+        srcChain,
+        dirTokens,
+        currencyID,
+      ),
+    };
+  }
+
+  if (isBitcoinChain(srcChain)) {
+    return {
+      balance: await fetchBitcoinWalletBalances(
         settings,
         srcChain,
         dirTokens,

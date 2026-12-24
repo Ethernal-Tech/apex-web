@@ -1,4 +1,5 @@
 import type { SettingsResponse } from "@/lib/api/settings";
+import { isBitcoinChain } from "@/lib/chains";
 import { getTokenInfo } from "@/lib/tokenInfo";
 import type {
   BridgingSettingsDirectionConfigDto,
@@ -7,6 +8,15 @@ import type {
 } from "@/swagger/apexBridgeApiService";
 
 export const LovelaceTokenName = "lovelace";
+export const BitcoinTokenName = "btc";
+
+/** True if `chainSpecific` is the name the settings give to the chain's own currency. */
+export const isChainCurrency = (
+  chain: string,
+  chainSpecific: string | undefined,
+): boolean =>
+  chainSpecific ===
+  (isBitcoinChain(chain) ? BitcoinTokenName : LovelaceTokenName);
 
 /**
  * Accent used for a token until `GET /tokenInfo` says otherwise, and for one the
@@ -64,8 +74,10 @@ export const getCurrencyID = (
 
   const currencyID = Object.keys(settings.directionConfig[chain].tokens).find(
     (x: string) =>
-      settings.directionConfig[chain].tokens[+x].chainSpecific ===
-      LovelaceTokenName,
+      isChainCurrency(
+        chain,
+        settings.directionConfig[chain].tokens[+x].chainSpecific,
+      ),
   );
 
   return currencyID ? +currencyID : undefined;

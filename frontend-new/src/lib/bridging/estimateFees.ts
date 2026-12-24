@@ -1,10 +1,12 @@
-import { convertApexToDfm } from "@/lib/amount";
+import { convertApexToDfm, weiPerChainUnit } from "@/lib/amount";
 import type { ISettingsState } from "@/lib/api/settings";
 import {
   createEthTransactionAction,
   createSolanaTransactionAction,
+  getBitcoinTransactionFeeAction,
   getCardanoTransactionFeeAction,
 } from "@/lib/api/transaction";
+import { getMaxAllowedToBridge } from "@/lib/bridging/bitcoinAmount";
 import {
   BridgingModeEnum,
   getBridgingMode,
@@ -16,14 +18,21 @@ import {
   getLayerZeroTransferResponse,
 } from "@/lib/bridging/submitTx";
 import { validateSubmitTxInputs } from "@/lib/bridging/validate";
-import { isCardanoChain, isEvmChain, isSolanaChain } from "@/lib/chains";
+import {
+  isBitcoinChain,
+  isCardanoChain,
+  isEvmChain,
+  isSolanaChain,
+} from "@/lib/chains";
 import { ErrorResponse, tryCatchJsonByAction } from "@/lib/fetchUtils";
+import btcWalletHandler from "@/lib/wallet/btcWallet";
 import cardanoWalletHandler from "@/lib/wallet/cardanoWallet";
 import { captureAndThrowError, captureException } from "@/lib/wallet/errors";
 import { formatFeeEstimationError } from "@/lib/wallet/evmErrors";
 import solWalletHandler from "@/lib/wallet/solWallet";
 import {
   ChainEnum,
+  CreateBitcoinTransactionDto,
   CreateTransactionDto,
   TxTypeEnum,
 } from "@/swagger/apexBridgeApiService";
@@ -113,6 +122,16 @@ async function prepareFeeTxDto(
     captureAndThrowError(validationErr, "estimateFees.ts", "prepareFeeTxDto");
   }
 
+  if (isBitcoinChain(srcChain)) {
+    if (btcWalletHandler.getAddress() !== senderAddress) {
+      captureAndThrowError(
+        "Wallet account changed. It looks like you switched accounts in your wallet.",
+        "estimateFees.ts",
+        "prepareFeeTxDto",
+      );
+    }
+  }
+
   return buildCreateTxDto(
     srcChain,
     dstChain,
@@ -138,6 +157,7 @@ function defaultFees(
   const useCurrencyMin =
     isEvmChain(src) ||
     isSolanaChain(src) ||
+    isBitcoinChain(src) ||
     !currencyID ||
     tokenID === currencyID;
 
@@ -200,6 +220,85 @@ async function estimateCardanoFees(
     bridgeTxFeeDfm: BigInt(feeResponse?.bridgingFee || "0").toString(10),
     operationFeeDfm: BigInt(feeResponse?.operationFee || "0").toString(10),
   };
+}
+
+async function estimateBitcoinFees(
+  settings: ISettingsState,
+  srcChain: string,
+  dstChain: string,
+  senderAddress: string,
+  destinationAddress: string,
+  amountDfm: string,
+  tokenID: number,
+): Promise<
+  Pick<
+    BridgeFeeEstimate,
+    "userWalletFeeDfm" | "bridgeTxFeeDfm" | "operationFeeDfm"
+  >
+> {
+  const dto = await prepareFeeTxDto(
+    settings,
+    srcChain,
+    dstChain,
+    senderAddress,
+    destinationAddress,
+    amountDfm,
+    tokenID,
+  );
+  const feeResponse = await tryCatchJsonByAction(
+    getBitcoinTransactionFeeAction.bind(
+      null,
+      new CreateBitcoinTransactionDto({
+        ...dto,
+        senderPublicKey: btcWalletHandler.getPublicKey(),
+      }),
+    ),
+    false,
+  );
+  if (feeResponse instanceof ErrorResponse) {
+    throw new Error(feeResponse.err);
+  }
+
+  return {
+    userWalletFeeDfm: BigInt(feeResponse.fee || "0").toString(10),
+    bridgeTxFeeDfm: BigInt(feeResponse.bridgingFee || "0").toString(10),
+    operationFeeDfm: BigInt(feeResponse.operationFee || "0").toString(10),
+  };
+}
+
+/**
+ * Amount to estimate the network fee of a Bitcoin deposit with before the user
+ * enters one, for the "Max" button: nearly all of the balance, since the fee grows
+ * with the number of UTXOs spent, less a part for the fee itself.
+ */
+export function bitcoinFeeProbeAmount(
+  settings: ISettingsState,
+  srcChain: string,
+  dstChain: string,
+  tokenID: number,
+  spendable: bigint,
+): string {
+  const { settings: modeSettings } = getBridgingMode(
+    settings,
+    toChainEnum(srcChain),
+    toChainEnum(dstChain),
+    tokenID,
+  );
+  const max =
+    BigInt(
+      getMaxAllowedToBridge(
+        modeSettings?.bridgingSettings,
+        srcChain,
+        dstChain,
+        true,
+      ),
+    ) / weiPerChainUnit(srcChain);
+  const most = (spendable * BigInt(95)) / BigInt(100);
+  const amount = max > BigInt(0) && max < most ? max : most;
+
+  // a multiple of what the destination can represent
+  const step = weiPerChainUnit(dstChain) / weiPerChainUnit(srcChain);
+  return (step > BigInt(1) ? amount - (amount % step) : amount).toString(10);
 }
 
 async function estimateEvmFees(
@@ -508,6 +607,45 @@ export async function estimateBridgeFees(
 
     if (isSolanaChain(srcChain)) {
       const live = await estimateSolanaFees(
+        settings,
+        srcChain,
+        dstChain,
+        senderAddress,
+        dest,
+        amountDfm,
+        tokenID,
+      );
+      return { ...defaults, ...live };
+    }
+
+    if (isBitcoinChain(srcChain)) {
+      if (!amount) {
+        try {
+          const probe = bitcoinFeeProbeAmount(
+            settings,
+            srcChain,
+            dstChain,
+            tokenID,
+            roughMax,
+          );
+          const live = await estimateBitcoinFees(
+            settings,
+            srcChain,
+            dstChain,
+            senderAddress,
+            dest,
+            probe,
+            tokenID,
+          );
+          return { ...defaults, ...live };
+        } catch (e) {
+          // the user entered no amount yet, so there is nothing to correct
+          console.log("no fee estimate for the bitcoin balance", e);
+          return defaults;
+        }
+      }
+
+      const live = await estimateBitcoinFees(
         settings,
         srcChain,
         dstChain,

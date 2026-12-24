@@ -41,6 +41,7 @@ import {
 import {
   convertApexToWei,
   convertDfmToApex,
+  displayDecimals,
   formatAmountDigits,
   formatAmountFull,
   toFixedAmount,
@@ -137,7 +138,7 @@ function mapDtoToTx(
 ): Tx {
   const amountFull = toFixedAmount(
     convertDfmToApex(dto.amount, dto.originChain),
-    6,
+    displayDecimals(dto.originChain),
   );
   // the columns are a fixed width, a full six decimals runs one into the next
   const amountDisplay = formatAmountDigits(amountFull);
@@ -145,7 +146,10 @@ function mapDtoToTx(
     dto.nativeTokenAmount != null &&
     BigInt(dto.nativeTokenAmount || "0") > BigInt(0);
   const tokenAmountFull = hasToken
-    ? toFixedAmount(convertDfmToApex(dto.nativeTokenAmount, dto.originChain), 6)
+    ? toFixedAmount(
+        convertDfmToApex(dto.nativeTokenAmount, dto.originChain),
+        displayDecimals(dto.originChain),
+      )
     : null;
   const tokenAmountDisplay =
     tokenAmountFull != null ? formatAmountDigits(tokenAmountFull) : null;

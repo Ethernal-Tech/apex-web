@@ -22,9 +22,11 @@ import {
   convertApexToDfm,
   convertDfmToApex,
   convertDfmToDisplay,
+  displayDecimals,
   formatBalanceParts,
   toFixedAmount,
   toFixedFloor,
+  transferDecimals,
 } from "@/lib/amount";
 import { bridgingAddressesQueryOptions } from "@/lib/api/bridgingAddresses";
 import { useSettings } from "@/hooks/use-settings";
@@ -38,6 +40,7 @@ import { submitBridgeTransfer } from "@/lib/bridging/bridgeSubmit";
 import { savePendingTx } from "@/lib/bridging/pendingTx";
 import { useChainInfos } from "@/hooks/use-chain-infos";
 import { getEstimatedBridgeTime } from "@/lib/bridging/estimatedBridgeTime";
+import { getMaxAllowedToBridge } from "@/lib/bridging/bitcoinAmount";
 import { resolveBridgeMaxAmounts } from "@/lib/bridging/maxAmount";
 import { BridgingModeEnum, getBridgingMode } from "@/lib/bridging/mode";
 import {
@@ -1161,7 +1164,10 @@ function TransferForm({
     if (currencyID === undefined) return null;
     const raw = balances[currencyID];
     if (raw === undefined) return null;
-    return toFixedAmount(convertDfmToDisplay(raw, source.id), 6);
+    return toFixedAmount(
+      convertDfmToDisplay(raw, source.id),
+      displayDecimals(source.id),
+    );
   }, [balances, currencyID, source.id]);
 
   const selectedTokenBalanceDisplay = useMemo(() => {
@@ -1169,7 +1175,10 @@ function TransferForm({
     if (selectedToken.tokenID === currencyID) return null;
     const raw = balances[selectedToken.tokenID];
     if (raw === undefined) return null;
-    return toFixedAmount(convertDfmToDisplay(raw, source.id), 6);
+    return toFixedAmount(
+      convertDfmToDisplay(raw, source.id),
+      displayDecimals(source.id),
+    );
   }, [balances, selectedToken, currencyID, source.id]);
 
   const currencyBalanceDfm =
@@ -1330,10 +1339,18 @@ function TransferForm({
         sourceTokenID: selectedToken?.tokenID,
         currencyID,
         chain: source.id,
-        maxAmountAllowedToBridge:
-          bridgingSettings?.maxAmountAllowedToBridge || "0",
-        maxTokenAmountAllowedToBridge:
-          bridgingSettings?.maxTokenAmountAllowedToBridge || "0",
+        maxAmountAllowedToBridge: getMaxAllowedToBridge(
+          bridgingSettings,
+          source.id,
+          destination.id,
+          true,
+        ),
+        maxTokenAmountAllowedToBridge: getMaxAllowedToBridge(
+          bridgingSettings,
+          source.id,
+          destination.id,
+          false,
+        ),
         changeMinUtxo,
         userWalletFeeDfm: fees.userWalletFeeDfm || "0",
         bridgeTxFeeDfm: adjustedBridgeTxFeeDfm || "0",
@@ -1349,8 +1366,8 @@ function TransferForm({
       selectedToken?.tokenID,
       currencyID,
       source.id,
-      bridgingSettings?.maxAmountAllowedToBridge,
-      bridgingSettings?.maxTokenAmountAllowedToBridge,
+      destination.id,
+      bridgingSettings,
       changeMinUtxo,
     ],
   );
@@ -1373,7 +1390,7 @@ function TransferForm({
   const formatFeeDfm = (dfm: string | undefined) => {
     if (dfm === undefined) return `— ${feeTokenLabel}`;
     if (BigInt(dfm || "0") <= BigInt(0)) return `0 ${feeTokenLabel}`;
-    return `${toFixedAmount(convertDfmToApex(dfm, source.id), 6)} ${feeTokenLabel}`;
+    return `${toFixedAmount(convertDfmToApex(dfm, source.id), displayDecimals(source.id))} ${feeTokenLabel}`;
   };
 
   const walletFeeLabel =
@@ -1422,7 +1439,10 @@ function TransferForm({
   const setMax = () => {
     if (maxSendable <= BigInt(0)) return;
     setAmount(
-      toFixedFloor(convertDfmToApex(maxSendable.toString(10), source.id), 6),
+      toFixedFloor(
+        convertDfmToApex(maxSendable.toString(10), source.id),
+        transferDecimals(source.id, destination.id),
+      ),
     );
   };
 

@@ -1,7 +1,12 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { layerZeroTransferAction } from "@/lib/api/transaction";
 import {
+  layerZeroTransferAction,
+  submitBitcoinTransactionAction,
+} from "@/lib/api/transaction";
+import {
+  ApiException,
   CreateTransactionDto,
+  CreateBitcoinTransactionFullResponseDto,
   CreateCardanoTransactionResponseDto,
   CreateSolanaTransactionFullResponseDto,
   ChainEnum,
@@ -17,7 +22,7 @@ import evmWalletHandler from "@/lib/wallet/evmWallet";
 import { Transaction } from "web3-types";
 import { toApexBridgeName, toLayerZeroChainName } from "@/lib/bridging/mode";
 import type { ISettingsState } from "@/lib/api/settings";
-import { longRetryOptions, retry } from "@/lib/wallet/utils";
+import { longRetryOptions, retry, shortRetryOptions } from "@/lib/wallet/utils";
 type SendTransactionOptions = {
   checkRevertBeforeSending?: boolean;
 };
@@ -30,6 +35,7 @@ import {
   createPendingBridgeTx,
   type PendingBridgeTx,
 } from "@/lib/bridging/pendingTx";
+import btcWalletHandler from "@/lib/wallet/btcWallet";
 import solWalletHandler from "@/lib/wallet/solWallet";
 import { waitForSolanaConfirmation } from "@/lib/bridging/solanaConfirm";
 
@@ -317,6 +323,83 @@ export const signAndSubmitSolanaTx = async (
     amount: bridgingFee + operationFee + bridgedCurrencyAmount,
     nativeTokenAmount: isSplTokenBridge ? tokenAmount : BigInt(0),
     tokenID: isSplTokenBridge ? createResponse.bridgingTx.tokenID : 0,
+    isLayerZero: false,
+  });
+};
+
+const BITCOIN_SUBMIT_TRIES = 5;
+export const BITCOIN_SUBMIT_UNKNOWN_MESSAGE =
+  "The bridge did not answer, so the transaction may have been sent. Check your wallet's history before you try again.";
+
+/**
+ * Broadcasting the same tx again is not an error, so a lost answer is asked for
+ * again: without it the user could pay a deposit twice.
+ */
+const submitBitcoinTx = async (psbt: string): Promise<string> => {
+  let refused = false;
+
+  const response = await tryCatchJsonByAction(
+    () =>
+      retry(
+        () => submitBitcoinTransactionAction(psbt),
+        BITCOIN_SUBMIT_TRIES,
+        shortRetryOptions.waitTime,
+        (e) => {
+          refused =
+            ApiException.isApiException(e) &&
+            (e as ApiException).status === 400;
+          return !refused;
+        },
+      ),
+    false,
+  );
+  if (response instanceof ErrorResponse) {
+    captureAndThrowError(
+      refused ? response.err : BITCOIN_SUBMIT_UNKNOWN_MESSAGE,
+      "submitTx.ts",
+      "submitBitcoinTx",
+    );
+  }
+  return response.txHash;
+};
+
+export const signAndSubmitBitcoinTx = async (
+  values: CreateTransactionDto,
+  createResponse: CreateBitcoinTransactionFullResponseDto,
+  updateLoadingState: (newState: UpdateSubmitLoadingState) => void,
+): Promise<PendingBridgeTx> => {
+  const { btcTx, bridgingFee, operationFee, amount } =
+    createResponse.bridgingTx;
+  if (!btcTx?.psbt || !btcTx.inputCount) {
+    captureAndThrowError(
+      "Missing Bitcoin psbt or inputCount in create response.",
+      "submitTx.ts",
+      "signAndSubmitBitcoinTx",
+    );
+  }
+
+  updateLoadingState({ content: "Signing the bridging transaction..." });
+  const signedPsbt = await btcWalletHandler.signPsbt(
+    btcTx.psbt,
+    btcTx.inputCount,
+  );
+
+  updateLoadingState({ content: "Submitting the bridging transaction..." });
+  const txHash = await submitBitcoinTx(signedPsbt);
+
+  // not confirmed yet: that takes about an hour, which the transaction page shows
+  return createPendingBridgeTx({
+    originChain: values.originChain as unknown as ChainEnum,
+    destinationChain: values.destinationChain as unknown as ChainEnum,
+    txHash,
+    senderAddress: values.senderAddress,
+    receiverAddress: values.destinationAddress,
+    amount:
+      BigInt(amount || "0") +
+      BigInt(bridgingFee || "0") +
+      BigInt(operationFee || "0"),
+    nativeTokenAmount: BigInt(0),
+    tokenID: 0,
     isLayerZero: false,
   });
 };

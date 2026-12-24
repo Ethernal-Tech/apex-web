@@ -5,6 +5,7 @@ import { AlertCircle, ExternalLink, Loader2 } from "lucide-react";
 import { TransactionScreen } from "@/components/TransactionScreen";
 import { getByTxHashAction } from "@/lib/api/transaction";
 import { loadPendingTx, removePendingTx } from "@/lib/bridging/pendingTx";
+import { isBitcoinChain } from "@/lib/chains";
 import { getExplorerTxUrl } from "@/lib/explorer";
 import { ErrorResponse, tryCatchJsonByAction } from "@/lib/fetchUtils";
 import { pageHead } from "@/lib/seo";
@@ -27,10 +28,13 @@ export const Route = createFileRoute(
 });
 
 const POLL_INTERVAL_MS = 2000;
+// a Bitcoin tx is recorded once it is confirmed, which takes about an hour
+const BITCOIN_POLL_INTERVAL_MS = 15_000;
 // after this long the page tells the user that recording takes longer than usual
 const SLOW_AFTER_MS = 5 * 60 * 1000;
+const BITCOIN_SLOW_AFTER_MS = 2 * 60 * 60 * 1000;
 
-// hex hash (cardano, evm) or base58 signature (solana)
+// hex hash (cardano, evm, bitcoin) or base58 signature (solana)
 const TX_HASH_REGEX = /^(0x)?[0-9a-fA-F]{64}$|^[1-9A-HJ-NP-Za-km-z]{64,90}$/;
 
 const chainValues = new Set<string>(Object.values(ChainEnum));
@@ -66,7 +70,12 @@ function PendingTransactionPage() {
       // not recorded yet (or web-api not reachable), keep waiting
       return response instanceof ErrorResponse ? null : response;
     },
-    refetchInterval: (query) => (query.state.data ? false : POLL_INTERVAL_MS),
+    refetchInterval: (query) => {
+      if (query.state.data) return false;
+      return isBitcoinChain(originChain)
+        ? BITCOIN_POLL_INTERVAL_MS
+        : POLL_INTERVAL_MS;
+    },
   });
 
   const recordedTx = recordedQuery.data;
@@ -84,7 +93,10 @@ function PendingTransactionPage() {
     });
   }, [recordedTx, originChain, txHash, navigate, queryClient]);
 
-  const isSlow = useIsSlow(pendingTx?.createdAt);
+  const isSlow = useIsSlow(
+    pendingTx?.createdAt,
+    isBitcoinChain(originChain) ? BITCOIN_SLOW_AFTER_MS : SLOW_AFTER_MS,
+  );
   const explorerUrl = isValid
     ? getExplorerTxUrl(
         originChain as ChainEnum,
@@ -145,16 +157,14 @@ function PendingTransactionPage() {
   );
 }
 
-/** true once SLOW_AFTER_MS passed since the given time (or since the page opened) */
-function useIsSlow(since: Date | undefined) {
+/** true once `slowAfterMs` passed since the given time (or since the page opened) */
+function useIsSlow(since: Date | undefined, slowAfterMs: number) {
   const [openedAt] = useState(() => Date.now());
   const start = since?.getTime() ?? openedAt;
-  const [isSlow, setIsSlow] = useState(
-    () => Date.now() - start >= SLOW_AFTER_MS,
-  );
+  const [isSlow, setIsSlow] = useState(() => Date.now() - start >= slowAfterMs);
 
   useEffect(() => {
-    const remaining = SLOW_AFTER_MS - (Date.now() - start);
+    const remaining = slowAfterMs - (Date.now() - start);
     if (remaining <= 0) {
       setIsSlow(true);
       return;
@@ -162,7 +172,7 @@ function useIsSlow(since: Date | undefined) {
 
     const timeout = setTimeout(() => setIsSlow(true), remaining);
     return () => clearTimeout(timeout);
-  }, [start]);
+  }, [start, slowAfterMs]);
 
   return isSlow;
 }

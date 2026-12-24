@@ -1,7 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
 import { addressBalanceQueryOptions } from "@/lib/api/balance";
 import type { SettingsResponse } from "@/lib/api/settings";
-import { convertDfmToDisplay, toFixedAmount } from "@/lib/amount";
+import {
+  convertDfmToDisplay,
+  displayDecimals,
+  toFixedAmount,
+} from "@/lib/amount";
 import { isEvmChain, isSolanaChain } from "@/lib/chains";
 import {
   getCurrencyID,
@@ -216,7 +220,10 @@ export function useLiveTxBalances(params: {
       symbol: getTokenDisplayName(settings, srcTokenID),
       amountDisplay:
         raw != null
-          ? toFixedAmount(convertDfmToDisplay(raw, tx.originChain), 6)
+          ? toFixedAmount(
+              convertDfmToDisplay(raw, tx.originChain),
+              displayDecimals(tx.originChain),
+            )
           : null,
       isLoading: canFetchSourceWallet && sourceWalletQuery.isLoading,
       isError:
@@ -253,7 +260,10 @@ export function useLiveTxBalances(params: {
       symbol: getTokenDisplayName(settings, dstTokenID),
       amountDisplay:
         raw != null
-          ? toFixedAmount(convertDfmToDisplay(raw, tx.destinationChain), 6)
+          ? toFixedAmount(
+              convertDfmToDisplay(raw, tx.destinationChain),
+              displayDecimals(tx.destinationChain),
+            )
           : null,
       isLoading: destinationQuery.isLoading,
       isError: destinationQuery.isError,
