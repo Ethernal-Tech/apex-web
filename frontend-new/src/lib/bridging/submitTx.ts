@@ -218,7 +218,7 @@ const ensureTempoFeeToken = async (
 
   updateLoadingState({
     content:
-      "Setting the bridge stablecoin as your Tempo network fee token. This is a permanent preference of your account; confirm it in your wallet...",
+      "Setting the stablecoin you pay bridge fees in as your Tempo network fee token. This is a permanent preference of your account; confirm it in your wallet...",
   });
 
   const receipt = await evmWalletHandler.submitTx(setUserTokenTx);
