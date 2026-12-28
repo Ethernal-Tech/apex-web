@@ -13,7 +13,8 @@ export class BalanceController {
 		summary: 'Get address balance',
 		description:
 			'Returns the native balance (and optional token balances) for an address on the given chain. ' +
-			'EVM is queried via RPC; Cardano-family and Solana chains are proxied to cardano-api.',
+			'EVM is queried via RPC; Cardano-family, Solana and Bitcoin chains are proxied to cardano-api. ' +
+			'For Bitcoin only the confirmed balance is returned, unconfirmed funds can not be bridged.',
 	})
 	@ApiResponse({
 		status: HttpStatus.OK,

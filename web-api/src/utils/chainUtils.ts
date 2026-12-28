@@ -3,7 +3,11 @@ import {
 	ChainApexBridgeEnum,
 	ChainEnum,
 } from 'src/common/enum';
-import { CardanoNetworkType, SolanaNetworkType } from './Address/types';
+import {
+	BitcoinNetworkType,
+	CardanoNetworkType,
+	SolanaNetworkType,
+} from './Address/types';
 import {
 	BridgingSettingsDirectionConfigDto,
 	BridgingSettingsTokenPairDto,
@@ -48,6 +52,7 @@ export const CHAIN_TO_CHAIN_ID = {
 	[ChainApexBridgeEnum.Scroll]: 10,
 	[ChainApexBridgeEnum.Unichain]: 11,
 	[ChainApexBridgeEnum.Solana]: 12,
+	[ChainApexBridgeEnum.Bitcoin]: 13,
 };
 
 export type BridgingDirectionInfo = {
@@ -103,6 +108,11 @@ export const fromChainToNetworkId = (
 				? SolanaNetworkType.MainNetNetwork
 				: SolanaNetworkType.TestNetNetwork;
 		}
+		case ChainApexBridgeEnum.Bitcoin: {
+			return isMainnet
+				? BitcoinNetworkType.MainNetNetwork
+				: BitcoinNetworkType.TestNetNetwork;
+		}
 		default:
 			return;
 	}
@@ -135,6 +145,8 @@ export const isEvmChain = (chain: ChainEnum) =>
 	chain === ChainEnum.Unichain;
 
 export const isSolanaChain = (chain: ChainEnum) => chain === ChainEnum.Solana;
+
+export const isBitcoinChain = (chain: ChainEnum) => chain === ChainEnum.Bitcoin;
 
 const EVM_ZERO_ADDRESS_REGEX = /^(0x)?0{40}$/i;
 

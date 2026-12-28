@@ -66,6 +66,14 @@ const TRACKED_TOKEN_CATALOG = {
 			[PriceProviderEnum.DefiLlama]: 'coingecko:solana',
 		},
 	},
+	BTC: {
+		symbol: 'BTC',
+		aliases: ['WBTC'],
+		ids: {
+			[PriceProviderEnum.CoinGecko]: 'bitcoin',
+			[PriceProviderEnum.DefiLlama]: 'coingecko:bitcoin',
+		},
+	},
 	POL: {
 		symbol: 'POL',
 		aliases: ['WPOL', 'MATIC'],
@@ -100,6 +108,7 @@ const MAINNET_TRACKED_TOKEN_KEYS: readonly TrackedTokenSymbol[] = [
 	'ADA',
 	'POL',
 	'ETH',
+	'BTC',
 ];
 
 /** Keep in sync with trackedTokens.testnet.json. */
@@ -110,6 +119,7 @@ const TESTNET_TRACKED_TOKEN_KEYS: readonly TrackedTokenSymbol[] = [
 	'POL',
 	'ETH',
 	'SEI',
+	'BTC',
 ];
 
 const tokensFor = (

@@ -48,6 +48,14 @@
 				"coingecko": "solana",
 				"defillama": "coingecko:solana"
 			}
+		},
+		{
+			"symbol": "BTC",
+			"aliases": ["WBTC"],
+			"ids": {
+				"coingecko": "bitcoin",
+				"defillama": "coingecko:bitcoin"
+			}
 		}
 	]
 }

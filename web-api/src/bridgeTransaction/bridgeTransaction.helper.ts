@@ -10,7 +10,11 @@ import { Transaction as CardanoTransaction } from '@emurgo/cardano-serialization
 import { Utxo } from 'src/blockchain/dto';
 import { Transaction as EthTransaction } from 'web3-types';
 import { Logger } from '@nestjs/common';
-import { isCardanoChain, isSolanaChain } from 'src/utils/chainUtils';
+import {
+	isBitcoinChain,
+	isCardanoChain,
+	isSolanaChain,
+} from 'src/utils/chainUtils';
 import { parseSolanaTxRawStorage } from 'src/utils/solanaTxRaw';
 import { getUrlAndApiKey } from 'src/utils/generalUtils';
 import { getAppConfig } from 'src/appConfig/appConfig';
@@ -38,6 +42,8 @@ export type BridgingRequestState = {
 	status: TransactionStatusEnum;
 	destinationTxHash?: string;
 	isRefund: boolean;
+	/** Bitcoin only: hash of the tx that replaced the source tx and carries the same request */
+	replacedBy?: string;
 };
 
 export type GetBridgingRequestStatesModel = {
@@ -88,6 +94,7 @@ export const getBridgingRequestStates = async (
 
 export type HasTxFailedResponse = {
 	failed: boolean;
+	replacedBy?: string;
 };
 
 export const getHasTxFailedRequestStates = async (
@@ -205,12 +212,12 @@ export const getHasTxFailedRequestState = async (
 	bridgingMode: BridgingModeEnum,
 	model: GetBridgingRequestStatesModel,
 ): Promise<BridgingRequestState | undefined> => {
-	if (!model.txRaw || !Object.values(ChainEnum).some((x) => x == chainId)) {
+	if (!Object.values(ChainEnum).some((x) => x == chainId)) {
 		return;
 	}
 
 	const ttl = getTxTTL(chainId, model.txRaw);
-	if (!ttl) {
+	if (ttl === undefined) {
 		return;
 	}
 
@@ -230,6 +237,15 @@ export const getHasTxFailedRequestState = async (
 		Logger.debug(`axios.response: ${JSON.stringify(response.data)}`);
 
 		const responseData = response.data as HasTxFailedResponse;
+		if (responseData.replacedBy) {
+			return {
+				sourceTxHash: model.txHash,
+				status: TransactionStatusEnum.Pending,
+				isRefund: false,
+				replacedBy: responseData.replacedBy,
+			};
+		}
+
 		if (!responseData.failed) {
 			return;
 		}
@@ -271,6 +287,7 @@ export const updateBridgeTransactionStates = (
 		const txFailed =
 			!statusChanged &&
 			txFailedState &&
+			!txFailedState.replacedBy &&
 			entity.status === TransactionStatusEnum.Pending;
 
 		const isRefundChanged = state && entity.isRefund !== state.isRefund;
@@ -287,6 +304,24 @@ export const updateBridgeTransactionStates = (
 	}
 
 	return statusUpdatedBridgeTransactions;
+};
+
+/**
+ * Moves a Bitcoin deposit that its sender replaced (RBF) to the tx that replaced it. The indexer may have
+ * recorded that tx as a request of its own, its data is taken over then and only the original remains.
+ */
+export const relinkReplacedTransaction = (
+	original: BridgeTransaction,
+	replacement: BridgeTransaction | null,
+	replacedBy: string,
+): BridgeTransaction => {
+	const { id, createdAt } = original;
+
+	return Object.assign(original, replacement ?? {}, {
+		id,
+		createdAt,
+		sourceTxHash: replacedBy,
+	});
 };
 
 const updateBridgeTransactionState = (
@@ -350,6 +385,11 @@ export const getTxTTL = (
 	chainId: string,
 	txRaw: string,
 ): bigint | undefined => {
+	// Bitcoin txs do not expire, the oracle looks for a conflicting tx instead and ignores the value
+	if (isBitcoinChain(chainId as ChainEnum)) {
+		return BigInt(0);
+	}
+
 	if (!txRaw) {
 		return undefined;
 	}

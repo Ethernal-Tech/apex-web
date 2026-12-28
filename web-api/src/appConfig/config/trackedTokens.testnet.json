@@ -56,6 +56,14 @@
 				"coingecko": "sei-network",
 				"defillama": "coingecko:sei-network"
 			}
+		},
+		{
+			"symbol": "BTC",
+			"aliases": ["WBTC"],
+			"ids": {
+				"coingecko": "bitcoin",
+				"defillama": "coingecko:bitcoin"
+			}
 		}
 	]
 }

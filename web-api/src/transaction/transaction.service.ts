@@ -15,7 +15,17 @@ import {
 	CardanoTransactionFeeResponseDto,
 	CreateEthTransactionFullResponseDto,
 	CreateSolanaTransactionFullResponseDto,
+	BitcoinTransactionFeeResponseDto,
+	CreateBitcoinTransactionDto,
+	CreateBitcoinTransactionFullResponseDto,
+	SubmitBitcoinTransactionDto,
+	SubmitBitcoinTransactionResponseDto,
 } from './transaction.dto';
+import {
+	createBitcoinBridgingTx,
+	getBitcoinBridgingTxFee,
+	submitBitcoinTx,
+} from './bitcoinTransaction.helper';
 import { BridgeTransaction } from 'src/bridgeTransaction/bridgeTransaction.entity';
 import { BridgingModeEnum } from 'src/common/enum';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -32,6 +42,7 @@ import {
 import {
 	getBridgingMode,
 	getBridgingSettings,
+	isBitcoinChain,
 	isCardanoChain,
 	isEvmChain,
 	isEvmZeroAddress,
@@ -150,6 +161,16 @@ export class TransactionService {
 		if (!isSolanaChain(dto.originChain)) {
 			throw new BadRequestException(
 				`Chain ${dto.originChain} is not Solana chain`,
+			);
+		}
+
+		return this.validateCreateTx(dto);
+	}
+
+	private validateCreateBitcoinTx(dto: CreateBitcoinTransactionDto) {
+		if (!isBitcoinChain(dto.originChain)) {
+			throw new BadRequestException(
+				`Chain ${dto.originChain} is not Bitcoin chain`,
 			);
 		}
 
@@ -322,6 +343,28 @@ export class TransactionService {
 		}
 
 		return tx;
+	}
+
+	async createBitcoin(
+		dto: CreateBitcoinTransactionDto,
+	): Promise<CreateBitcoinTransactionFullResponseDto> {
+		this.validateCreateBitcoinTx(dto);
+
+		return createBitcoinBridgingTx(dto);
+	}
+
+	async getBitcoinTxFee(
+		dto: CreateBitcoinTransactionDto,
+	): Promise<BitcoinTransactionFeeResponseDto> {
+		this.validateCreateBitcoinTx(dto);
+
+		return getBitcoinBridgingTxFee(dto);
+	}
+
+	async submitBitcoin(
+		dto: SubmitBitcoinTransactionDto,
+	): Promise<SubmitBitcoinTransactionResponseDto> {
+		return submitBitcoinTx(dto);
 	}
 
 	async transferLayerZero(

@@ -22,10 +22,12 @@ import {
 } from './bridgeTransaction.dto';
 import {
 	BridgingRequestNotFinalStates,
+	BridgingRequestState,
 	getBridgingRequestStates,
 	GetBridgingRequestStatesModel,
 	getHasTxFailedRequestStates,
 	mapBridgeTransactionToResponse,
+	relinkReplacedTransaction,
 	updateBridgeTransactionStates,
 } from './bridgeTransaction.helper';
 import {
@@ -34,7 +36,7 @@ import {
 	ChainEnum,
 	TransactionStatusEnum,
 } from 'src/common/enum';
-import { getBridgingMode } from 'src/utils/chainUtils';
+import { getBridgingMode, isBitcoinChain } from 'src/utils/chainUtils';
 import { getLayerZeroMessageByTx } from 'src/layerZeroSync/layerZeroScan.helper';
 import { applyLayerZeroMessage } from 'src/layerZeroSync/layerZeroSync.helper';
 import { SettingsService } from 'src/settings/settings.service';
@@ -288,7 +290,7 @@ export class BridgeTransactionService {
 
 						if (
 							entity.status === TransactionStatusEnum.Pending &&
-							!!entity.txRaw
+							(!!entity.txRaw || isBitcoinChain(entity.originChain))
 						) {
 							if (bridgingMode === BridgingModeEnum.Skyline) {
 								if (modesSupported.has(BridgingModeEnum.Skyline)) {
@@ -372,12 +374,67 @@ export class BridgeTransactionService {
 						...updatedBridgeTransactions,
 						...updatedLayerZeroTransactions,
 					]);
+
+					// after the save above, which would insert a replacement removed here again
+					await this.relinkReplacedTransactions(
+						entities,
+						statesTxFailedSkyline,
+					);
 				}
 			}
 		} finally {
 			job.start();
 
 			Logger.debug('Job updateStatusesJob executed');
+		}
+	}
+
+	private async relinkReplacedTransactions(
+		entities: BridgeTransaction[],
+		states: { [key: string]: BridgingRequestState },
+	): Promise<void> {
+		for (const { id, sourceTxHash } of entities) {
+			const replacedBy = states[sourceTxHash]?.replacedBy;
+			if (!replacedBy) {
+				continue;
+			}
+
+			try {
+				await this.bridgeTransactionRepository.manager.transaction(
+					async (manager) => {
+						const repository = manager.getRepository(BridgeTransaction);
+						const original = await repository.findOne({
+							where: {
+								id,
+								sourceTxHash,
+								status: TransactionStatusEnum.Pending,
+							},
+						});
+						if (!original) {
+							return;
+						}
+
+						const replacement = await repository.findOne({
+							where: { sourceTxHash: replacedBy },
+						});
+						if (replacement) {
+							await repository.delete(replacement.id);
+						}
+
+						await repository.save(
+							relinkReplacedTransaction(original, replacement, replacedBy),
+						);
+					},
+				);
+
+				Logger.log(`tx ${sourceTxHash} was replaced by ${replacedBy}`);
+			} catch (e) {
+				// nothing was changed, the next run tries again
+				Logger.error(
+					`Error while relinking tx ${sourceTxHash} to ${replacedBy}: ${e}`,
+					(e as Error)?.stack,
+				);
+			}
 		}
 	}
 

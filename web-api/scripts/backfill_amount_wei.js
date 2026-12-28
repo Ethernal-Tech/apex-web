@@ -29,6 +29,8 @@ async function backfillAmountWei() {
 						THEN ("amount"::numeric * 1000000000000)
 					WHEN "originChain" = 'solana'
 						THEN ("amount"::numeric * 1000000000)
+					WHEN "originChain" = 'bitcoin'
+						THEN ("amount"::numeric * 10000000000)
 					ELSE "amount"::numeric
 				END,
 				"tokenAmountWei" = CASE
@@ -36,6 +38,8 @@ async function backfillAmountWei() {
 						THEN ("nativeTokenAmount"::numeric * 1000000000000)
 					WHEN "originChain" = 'solana'
 						THEN ("nativeTokenAmount"::numeric * 1000000000)
+					WHEN "originChain" = 'bitcoin'
+						THEN ("nativeTokenAmount"::numeric * 10000000000)
 					ELSE "nativeTokenAmount"::numeric
 				END
 		`);

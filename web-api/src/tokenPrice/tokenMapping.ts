@@ -3,7 +3,7 @@ import {
 	BridgingSettingsDirectionConfigDto,
 	BridgingSettingsEcosystemTokenDto,
 } from 'src/settings/settings.dto';
-import { Lovelace } from 'src/settings/utils';
+import { isChainCurrency } from 'src/settings/utils';
 import { TrackedToken } from './tokenPrice.config';
 
 /** One representation of an asset: a bridge tokenID and where it lives. */
@@ -138,7 +138,7 @@ export const buildTokenClasses = (
 			}
 
 			if (
-				token?.chainSpecific === Lovelace &&
+				isChainCurrency(chain, token?.chainSpecific) &&
 				!token?.isWrappedCurrency &&
 				!nativeCurrencyChain.has(tokenID)
 			) {

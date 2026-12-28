@@ -3,7 +3,7 @@ import { BridgingModeEnum, ChainEnum } from 'src/common/enum';
 import Web3 from 'web3';
 import { Numbers } from 'web3-types';
 import { EtherUnits } from 'web3-utils';
-import { isCardanoChain, isSolanaChain } from './chainUtils';
+import { isBitcoinChain, isCardanoChain, isSolanaChain } from './chainUtils';
 import { getAppConfig } from 'src/appConfig/appConfig';
 
 const DEFAULT_RETRY_DELAY_MS = 1000;
@@ -88,6 +88,15 @@ export const convertLamportsToWei = (lamports: bigint | Numbers): string => {
 	return toWei(lamports, 9);
 };
 
+// 1 satoshi = 10^10 wei (8 decimals vs 18 decimals).
+export const convertWeiToSats = (wei: bigint | Numbers): string => {
+	return fromWei(wei, 10);
+};
+
+export const convertSatsToWei = (sats: bigint | Numbers): string => {
+	return toWei(sats, 10);
+};
+
 /**
  * Any chain's smallest unit -> DFM (6 decimals), the unit every amount the API
  * serves is expressed in. Integer arithmetic, truncating: 18 decimals divides
@@ -111,6 +120,8 @@ export const convertWeiToDfmByChain = (wei: Numbers, chain: ChainEnum) => {
 		return convertWeiToDfm(wei);
 	} else if (isSolanaChain(chain)) {
 		return convertWeiToLamports(wei);
+	} else if (isBitcoinChain(chain)) {
+		return convertWeiToSats(wei);
 	} else {
 		return wei;
 	}
@@ -121,6 +132,8 @@ export const convertDfmToWeiByChain = (dfm: Numbers, chain: ChainEnum) => {
 		return convertDfmToWei(dfm);
 	} else if (isSolanaChain(chain)) {
 		return convertLamportsToWei(dfm);
+	} else if (isBitcoinChain(chain)) {
+		return convertSatsToWei(dfm);
 	} else {
 		return dfm;
 	}
@@ -164,7 +177,7 @@ export const getUrlAndApiKey = (
 
 /**
  * Decimals of a chain's currency as bridge transactions store it: lovelace
- * (6), lamports (9) or wei (18).
+ * (6), satoshis (8), lamports (9) or wei (18).
  */
 export const currencyDecimals = (chain: ChainEnum): number => {
 	if (isCardanoChain(chain)) {
@@ -172,6 +185,9 @@ export const currencyDecimals = (chain: ChainEnum): number => {
 	}
 	if (isSolanaChain(chain)) {
 		return 9;
+	}
+	if (isBitcoinChain(chain)) {
+		return 8;
 	}
 	return 18;
 };

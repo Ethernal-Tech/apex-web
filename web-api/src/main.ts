@@ -42,6 +42,10 @@ async function bootstrap() {
 		SwaggerModule.setup('swagger', app, document);
 	}
 
+	// A signed PSBT holds the whole previous transaction of each input, which can be
+	// far more than the 100 kB that the default parser accepts.
+	app.useBodyParser('json', { limit: '2mb' });
+
 	app.useGlobalPipes(new ValidationPipe());
 	app.useGlobalFilters(new HttpExceptionFilter());
 	app.useGlobalInterceptors(new LoggingInterceptor());

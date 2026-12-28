@@ -24,7 +24,7 @@ export class AddressBalanceDto {
 
 	@ApiProperty({
 		description:
-			'Native balance in the chain smallest unit (wei / lamports / lovelace).',
+			'Native balance in the chain smallest unit (wei / lamports / lovelace / satoshi).',
 	})
 	amount: string;
 
