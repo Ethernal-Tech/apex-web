@@ -95,6 +95,7 @@ func runCommand(cmd *cobra.Command, _ []string) {
 			apiControllers,
 			controllers.NewSkylineTxController(config, logger.Named("skyline_tx_controller")),
 			controllers.NewSolanaController(config, logger.Named("solana_controller")),
+			controllers.NewBitcoinController(config, logger.Named("bitcoin_controller")),
 		)
 	default:
 		logger.Error("cardano api creation failed", "err", "run mode is invalid.")

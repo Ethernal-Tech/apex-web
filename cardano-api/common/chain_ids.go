@@ -1,9 +1,7 @@
-package txindexer
+package common
 
 import (
 	"fmt"
-
-	"github.com/Ethernal-Tech/cardano-api/common"
 )
 
 type ChainIDsConfigFile struct {
@@ -16,11 +14,12 @@ type ChainIDConfig struct {
 	ChainType  string `json:"chainType,omitempty"`
 }
 
-// ChainIDConverter maps numeric chain IDs used by EVM gateway contracts to chain ID strings
+// ChainIDConverter maps numeric chain IDs, as used by the bridge contracts, EVM gateways and Bitcoin deposit
+// notes, to chain ID strings
 type ChainIDConverter map[uint8]string
 
 func LoadChainIDConverter(path string) (ChainIDConverter, error) {
-	file, err := common.LoadJSON[ChainIDsConfigFile](path)
+	file, err := LoadJSON[ChainIDsConfigFile](path)
 	if err != nil {
 		return nil, fmt.Errorf("failed to load chain IDs config %s: %w", path, err)
 	}
@@ -40,4 +39,14 @@ func (c ChainIDConverter) ToChainIDStr(chainIDNum uint8) (string, error) {
 	}
 
 	return chainID, nil
+}
+
+func (c ChainIDConverter) ToChainIDNum(chainID string) (uint8, error) {
+	for num, str := range c {
+		if str == chainID {
+			return num, nil
+		}
+	}
+
+	return 0, fmt.Errorf("unknown chain ID: %s", chainID)
 }

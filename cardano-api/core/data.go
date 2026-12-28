@@ -40,6 +40,10 @@ type SkylineSettingsResponse struct {
 	MinOperationFee map[string]string `json:"minOperationFee"`
 	// For each chain, the minimum allowed UTXO value
 	MinUtxoChainValue map[string]uint64 `json:"minUtxoChainValue"`
+	// For each Bitcoin chain, the number of blocks after which a deposit is confirmed
+	BitcoinConfirmationBlockCount map[string]uint64 `json:"bitcoinConfirmationBlockCount"`
+	// For each Bitcoin chain, the maximum amount of satoshis in one transfer, fees included
+	BitcoinMaxAmountAllowedToBridgeSats map[string]uint64 `json:"bitcoinMaxAmountAllowedToBridgeSats"`
 	// For each chain, the direction config
 	DirectionConfig map[string]DirectionConfig `json:"directionConfig"`
 	// All defined tokens across the whole ecosystem

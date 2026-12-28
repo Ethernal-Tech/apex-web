@@ -7,6 +7,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Ethernal-Tech/bitcoin-infrastructure/runes"
+	bitcointx "github.com/Ethernal-Tech/cardano-api/bitcoin"
 	cardanotx "github.com/Ethernal-Tech/cardano-api/cardano"
 	"github.com/Ethernal-Tech/cardano-api/common"
 	solanatx "github.com/Ethernal-Tech/cardano-api/solana"
@@ -45,6 +47,12 @@ type SolanaChainConfig struct {
 	TreasuryAddress string                      `json:"treasuryAddress"`
 	ChainSpecific   *solanatx.SolanaChainConfig `json:"chainSpecific"`
 	IsEnabled       bool                        `json:"isEnabled"`
+}
+
+type BitcoinChainConfig struct {
+	ChainID       string                        `json:"-"`
+	ChainSpecific *bitcointx.BitcoinChainConfig `json:"chainSpecific"`
+	IsEnabled     bool                          `json:"isEnabled"`
 }
 
 type CardanoChainConfig struct {
@@ -134,6 +142,10 @@ type SkylineBridgingSettings struct {
 	MinColCoinsAllowedToBridge map[string]*big.Int `json:"minColCoinsAllowedToBridge"`
 	// Maximum number of receivers allowed in a bridging request
 	MaxReceiversPerBridgingRequest int `json:"maxReceiversPerBridgingRequest"`
+	// For each Bitcoin chain, the number of blocks after which a deposit is confirmed
+	BitcoinConfirmationBlockCount map[string]uint64 `json:"bitcoinConfirmationBlockCount,omitempty"`
+	// For each Bitcoin chain, the maximum amount of satoshis in one transfer, fees included
+	BitcoinMaxAmountAllowedToBridgeSats map[string]uint64 `json:"bitcoinMaxAmountAllowedToBridgeSats,omitempty"`
 	// For each chain, the direction config
 	DirectionConfig map[string]DirectionConfig `json:"directionConfig"`
 	// All defined tokens across the whole ecosystem
@@ -143,20 +155,25 @@ type SkylineBridgingSettings struct {
 type AppConfig struct {
 	RunMode common.VCRunMode `json:"runMode"`
 
-	cardanoChainsMu         sync.RWMutex
-	evmChainsMu             sync.RWMutex
-	solanaChainsMu          sync.RWMutex
-	CardanoChains           map[string]*CardanoChainConfig `json:"cardanoChains"`
-	EthChains               map[string]*EthChainConfig     `json:"ethChains"`
-	SolanaChains            map[string]*SolanaChainConfig  `json:"solanaChains"`
-	UtxoCacheTimeout        time.Duration                  `json:"utxoCacheTimeout"`
-	OracleAPI               OracleAPISettings              `json:"oracleApi"`
-	Settings                AppSettings                    `json:"appSettings"`
-	ReactorBridgingSettings ReactorBridgingSettings        `json:"-"`
-	SkylineBridgingSettings SkylineBridgingSettings        `json:"-"`
-	APIConfig               APIConfig                      `json:"api"`
-	Indexer                 *IndexerConfig                 `json:"indexer,omitempty"`
-	Telemetry               telemetry.TelemetryConfig      `json:"telemetry"`
+	cardanoChainsMu sync.RWMutex
+	evmChainsMu     sync.RWMutex
+	solanaChainsMu  sync.RWMutex
+	bitcoinChainsMu sync.RWMutex
+	CardanoChains   map[string]*CardanoChainConfig `json:"cardanoChains"`
+	EthChains       map[string]*EthChainConfig     `json:"ethChains"`
+	SolanaChains    map[string]*SolanaChainConfig  `json:"solanaChains"`
+	BitcoinChains   map[string]*BitcoinChainConfig `json:"bitcoinChains,omitempty"`
+	// Path to the chain IDs config file, the same one apex-bridge uses. Required for Bitcoin chains
+	ChainIDsConfigPath      string                    `json:"chainIDsConfigPath,omitempty"`
+	ChainIDs                common.ChainIDConverter   `json:"-"`
+	UtxoCacheTimeout        time.Duration             `json:"utxoCacheTimeout"`
+	OracleAPI               OracleAPISettings         `json:"oracleApi"`
+	Settings                AppSettings               `json:"appSettings"`
+	ReactorBridgingSettings ReactorBridgingSettings   `json:"-"`
+	SkylineBridgingSettings SkylineBridgingSettings   `json:"-"`
+	APIConfig               APIConfig                 `json:"api"`
+	Indexer                 *IndexerConfig            `json:"indexer,omitempty"`
+	Telemetry               telemetry.TelemetryConfig `json:"telemetry"`
 }
 
 func (appConfig *AppConfig) FillOut(ctx context.Context, logger hclog.Logger) error {
@@ -179,6 +196,10 @@ func (appConfig *AppConfig) FillOut(ctx context.Context, logger hclog.Logger) er
 	appConfig.evmChainsMu.Unlock()
 
 	if err := appConfig.fillOutSolanaChains(); err != nil {
+		return err
+	}
+
+	if err := appConfig.fillOutBitcoinChains(logger); err != nil {
 		return err
 	}
 
@@ -214,6 +235,44 @@ func (appConfig *AppConfig) fillOutSolanaChains() error {
 			}
 
 			solanaChainConfig.ChainSpecific.TxProvider = txProvider
+		}
+	}
+
+	return nil
+}
+
+func (appConfig *AppConfig) fillOutBitcoinChains(logger hclog.Logger) error {
+	appConfig.bitcoinChainsMu.Lock()
+	defer appConfig.bitcoinChainsMu.Unlock()
+
+	if len(appConfig.BitcoinChains) == 0 {
+		return nil
+	}
+
+	if appConfig.RunMode != common.SkylineMode {
+		return fmt.Errorf("bitcoin chains are supported only in %s mode", common.SkylineMode)
+	}
+
+	if appConfig.ChainIDsConfigPath == "" {
+		return fmt.Errorf("chainIDsConfigPath is required for bitcoin chains")
+	}
+
+	chainIDs, err := common.LoadChainIDConverter(appConfig.ChainIDsConfigPath)
+	if err != nil {
+		return err
+	}
+
+	appConfig.ChainIDs = chainIDs
+
+	for chainID, chainConfig := range appConfig.BitcoinChains {
+		chainConfig.ChainID = chainID
+
+		if chainConfig.ChainSpecific == nil {
+			return fmt.Errorf("missing chain specific config for chain: %s", chainID)
+		}
+
+		if err := chainConfig.ChainSpecific.Init(logger.Named(chainID + "_api")); err != nil {
+			return fmt.Errorf("invalid config for chain %s: %w", chainID, err)
 		}
 	}
 
@@ -283,6 +342,13 @@ func (appConfig *AppConfig) fillOutSkylineSpecific(
 			"failed to convert MinChainFeeForBridging to big.Int",
 		)
 
+		// Bitcoin's minimum bridging fee comes in wei, all its other amounts in satoshis
+		for chainID, minFee := range minChainFeeForBridging {
+			if common.IsBitcoinChainID(chainID) {
+				minChainFeeForBridging[chainID] = common.WeiToSatsCeil(minFee)
+			}
+		}
+
 		minOperationFee := parseBigIntMap(
 			logger,
 			settingsResponse.MinOperationFee,
@@ -317,8 +383,11 @@ func (appConfig *AppConfig) fillOutSkylineSpecific(
 			MaxTokenAmountAllowedToBridge:  maxTokenAmountAllowedToBridge.String(),
 			MinColCoinsAllowedToBridge:     minColCoinsAllowedToBridge,
 			MaxReceiversPerBridgingRequest: settingsResponse.MaxReceiversPerBridgingRequest,
+			BitcoinConfirmationBlockCount:  settingsResponse.BitcoinConfirmationBlockCount,
 			DirectionConfig:                settingsResponse.DirectionConfig,
 			EcosystemTokens:                settingsResponse.EcosystemTokens,
+
+			BitcoinMaxAmountAllowedToBridgeSats: settingsResponse.BitcoinMaxAmountAllowedToBridgeSats,
 		}
 
 		logger.Debug("applied settings from oracle API", "settings", settingsResponse)
@@ -378,6 +447,19 @@ func (appConfig *AppConfig) getSolanaChainConfig(chainID string) *SolanaChainCon
 	return nil
 }
 
+// GetBitcoinChainConfig returns the config of an enabled Bitcoin chain, or nil. It is not part of
+// GetChainConfig, whose result already has one value per chain type
+func (appConfig *AppConfig) GetBitcoinChainConfig(chainID string) *BitcoinChainConfig {
+	appConfig.bitcoinChainsMu.RLock()
+	defer appConfig.bitcoinChainsMu.RUnlock()
+
+	if chainConfig, exists := appConfig.BitcoinChains[chainID]; exists && chainConfig.IsEnabled {
+		return chainConfig
+	}
+
+	return nil
+}
+
 type sendTxChainConfigSource interface {
 	ToSendTxChainConfig(appConfig *AppConfig) (sendtx.ChainConfig, error)
 }
@@ -413,6 +495,11 @@ func (appConfig *AppConfig) ToSendTxChainConfigs() (map[string]sendtx.ChainConfi
 	}
 
 	if err := addSendTxChainConfigs(appConfig, &appConfig.solanaChainsMu, appConfig.SolanaChains, result); err != nil {
+		return nil, err
+	}
+
+	if err := addSendTxChainConfigs(
+		appConfig, &appConfig.bitcoinChainsMu, appConfig.BitcoinChains, result); err != nil {
 		return nil, err
 	}
 
@@ -500,6 +587,16 @@ func (appConfig *AppConfig) CreateEnabledChains() []string {
 	}
 
 	appConfig.solanaChainsMu.RUnlock()
+
+	appConfig.bitcoinChainsMu.RLock()
+
+	for chainID, cfg := range appConfig.BitcoinChains {
+		if cfg.IsEnabled {
+			enabledChains = append(enabledChains, chainID)
+		}
+	}
+
+	appConfig.bitcoinChainsMu.RUnlock()
 
 	return enabledChains
 }
@@ -592,10 +689,32 @@ func (config SolanaChainConfig) ToSendTxChainConfig(
 	}, nil
 }
 
+func (config BitcoinChainConfig) ToSendTxChainConfig(
+	appConfig *AppConfig,
+) (sendtx.ChainConfig, error) {
+	minFee, found := appConfig.SkylineBridgingSettings.GetMinBridgingFee(config.ChainID, false)
+	if !found {
+		return sendtx.ChainConfig{}, fmt.Errorf("no minimal fee for chain: %s", config.ChainID)
+	}
+
+	return sendtx.ChainConfig{
+		DefaultMinFeeForBridging: minFee,
+	}, nil
+}
+
+// currencyTokenName returns chainSpecific value of the currency token in the direction config
+func currencyTokenName(chainID string) string {
+	if common.IsBitcoinChainID(chainID) {
+		return bitcointx.CurrencyTokenName
+	}
+
+	return cardanowallet.AdaTokenName
+}
+
 func (settings SkylineBridgingSettings) GetMinBridgingFee(chainID string, isNativeToken bool) (
 	fee uint64, found bool,
 ) {
-	if isNativeToken && !common.IsSolanaChainID(chainID) {
+	if isNativeToken && !common.IsSolanaChainID(chainID) && !common.IsBitcoinChainID(chainID) {
 		fee, found = settings.MinChainFeeForBridgingTokens[chainID]
 	} else {
 		var feeBigInt *big.Int
@@ -625,7 +744,7 @@ func (settings SkylineBridgingSettings) GetCurrencyID(chainID string) (uint16, e
 	}
 
 	for id, token := range dirConfig.Tokens {
-		if token.ChainSpecific == cardanowallet.AdaTokenName {
+		if token.ChainSpecific == currencyTokenName(chainID) {
 			return id, nil
 		}
 	}
@@ -683,7 +802,8 @@ func (appConfig *AppConfig) validateDirectionConfig() error {
 		ecosystemTokensMap[tok.ID] = tok.Name
 	}
 
-	allChains := make([]string, 0, len(appConfig.CardanoChains)+len(appConfig.EthChains)+len(appConfig.SolanaChains))
+	allChains := make([]string, 0, len(appConfig.CardanoChains)+len(appConfig.EthChains)+
+		len(appConfig.SolanaChains)+len(appConfig.BitcoinChains))
 	for _, cc := range appConfig.CardanoChains {
 		allChains = append(allChains, cc.ChainID)
 	}
@@ -694,6 +814,10 @@ func (appConfig *AppConfig) validateDirectionConfig() error {
 
 	for _, sc := range appConfig.SolanaChains {
 		allChains = append(allChains, sc.ChainID)
+	}
+
+	for _, bc := range appConfig.BitcoinChains {
+		allChains = append(allChains, bc.ChainID)
 	}
 
 	for _, chainID := range allChains {
@@ -709,7 +833,7 @@ func (appConfig *AppConfig) validateDirectionConfig() error {
 		var foundCurrency bool
 
 		for tokID, tok := range dirConfig.Tokens {
-			if tok.ChainSpecific == cardanowallet.AdaTokenName {
+			if tok.ChainSpecific == currencyTokenName(chainID) {
 				foundCurrency = true
 			}
 
@@ -758,6 +882,19 @@ func (appConfig *AppConfig) validateDirectionConfig() error {
 				if len(tok.ChainSpecific) == 0 || err != nil {
 					return fmt.Errorf("invalid solana token address %s in direction config for chain: %s",
 						tok.ChainSpecific, sc.ChainID)
+				}
+			}
+		}
+	}
+
+	for _, bc := range appConfig.BitcoinChains {
+		dirConfig := settings.DirectionConfig[bc.ChainID]
+
+		for _, tok := range dirConfig.Tokens {
+			if tok.ChainSpecific != bitcointx.CurrencyTokenName {
+				if _, err := runes.ParseRuneID(tok.ChainSpecific); err != nil {
+					return fmt.Errorf("invalid rune id %s in direction config for chain: %s",
+						tok.ChainSpecific, bc.ChainID)
 				}
 			}
 		}

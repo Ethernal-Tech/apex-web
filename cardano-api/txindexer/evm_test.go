@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Ethernal-Tech/cardano-api/common"
 	"github.com/Ethernal-Tech/cardano-api/core"
 	"github.com/Ethernal-Tech/ethgo"
 	goEthCommon "github.com/ethereum/go-ethereum/common"
@@ -49,7 +50,7 @@ func TestEvmLogSubscriber_Withdraw(t *testing.T) {
 			ChainID: "nexus", GatewayAddress: gateway.String(), TTLBlockNumberInc: 50,
 		},
 		events:      events,
-		chainIDs:    ChainIDConverter{1: "prime", 2: "vector"},
+		chainIDs:    common.ChainIDConverter{1: common.ChainIDStrPrime, 2: common.ChainIDStrVector},
 		txsStore:    store,
 		gatewayAddr: gateway,
 		logger:      hclog.NewNullLogger(),

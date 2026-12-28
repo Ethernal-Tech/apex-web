@@ -49,6 +49,11 @@ const (
 
 	solanaIsEnabledFlag = "solana-is-enabled"
 
+	bitcoinIsEnabledFlag = "bitcoin-is-enabled"
+	bitcoinNetworkFlag   = "bitcoin-network"
+	bitcoinAPIURLFlag    = "bitcoin-api-url"
+	chainIDsConfigFlag   = "chain-ids-config"
+
 	logsPathFlag = "logs-path"
 
 	utxoCacheTimeoutFlag = "utxo-cache-timeout"
@@ -96,6 +101,13 @@ const (
 	unichainIsEnabledFlagDesc = "chain enable flag for unichain"
 
 	solanaIsEnabledFlagDesc = "chain enable flag for solana"
+
+	bitcoinIsEnabledFlagDesc = "chain enable flag for bitcoin"
+	bitcoinNetworkFlagDesc   = "bitcoin network: mainnet, testnet4, signet or regtest (mandatory if bitcoin is enabled)"
+	bitcoinAPIURLFlagDesc    = "Esplora-style REST API of the bitcoin network, e.g. " +
+		"https://mempool.space/testnet4/api (mandatory if bitcoin is enabled)"
+	chainIDsConfigFlagDesc = "path to the chain IDs config file, the same one apex-bridge uses " +
+		"(mandatory if bitcoin is enabled)"
 
 	logsPathFlagDesc = "path to where logs will be stored"
 
