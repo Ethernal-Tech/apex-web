@@ -37,6 +37,8 @@ const ESTIMATED_TIME_CONFIG: Record<
       [ChainEnum.Vector]: fixedMinutes(1),
       [ChainEnum.Nexus]: fixedMinutes(1),
       [ChainEnum.Solana]: fixedMinutes(2),
+      // six blocks
+      [ChainEnum.Bitcoin]: fixedMinutes(60),
     },
   },
   mainnet: {
@@ -48,6 +50,8 @@ const ESTIMATED_TIME_CONFIG: Record<
       [ChainEnum.Vector]: fixedMinutes(3),
       [ChainEnum.Nexus]: fixedMinutes(1),
       [ChainEnum.Solana]: fixedMinutes(2),
+      // six blocks
+      [ChainEnum.Bitcoin]: fixedMinutes(60),
     },
   },
 };

@@ -1,7 +1,15 @@
-import { getSrcChains, isEvmChain, isSolanaChain } from "@/lib/chains";
+import {
+  getSrcChains,
+  isBitcoinChain,
+  isEvmChain,
+  isSolanaChain,
+} from "@/lib/chains";
 import type { SettingsResponse } from "@/lib/api/settings";
 import appSettings from "@/settings/appSettings";
 import { formatUserError } from "@/lib/formatUserError";
+import btcWalletHandler, {
+  BTC_SUPPORTED_WALLETS,
+} from "@/lib/wallet/btcWallet";
 import cardanoWalletHandler, {
   SUPPORTED_WALLETS,
 } from "@/lib/wallet/cardanoWallet";
@@ -292,21 +300,22 @@ async function enableCardanoWallet(
   return true;
 }
 
-function setSolanaSession(
+/** Session of a wallet that was checked to be on the build's network already. */
+function setAddressSession(
   selectedWalletName: string,
   srcChain: string,
+  account: string,
   handlers: ConnectHandlers,
 ) {
   const useMainnet = appSettings.isMainnet;
-  const account = solWalletHandler.getAddress();
   const networkId = fromChainToNetworkId(srcChain, useMainnet);
   const network = fromChainToNetwork(srcChain, useMainnet);
 
   if (networkId === undefined || network === undefined) {
     captureAndThrowError(
-      `Missing Solana network mapping for chain=${srcChain}, useMainnet=${useMainnet}.`,
+      `Missing network mapping for chain=${srcChain}, useMainnet=${useMainnet}.`,
       "connect.ts",
-      "setSolanaSession",
+      "setAddressSession",
     );
   }
 
@@ -323,7 +332,12 @@ async function onSolanaAccountChanged(
   handlers: ConnectHandlers,
 ): Promise<void> {
   try {
-    setSolanaSession(selectedWalletName, srcChain, handlers);
+    setAddressSession(
+      selectedWalletName,
+      srcChain,
+      solWalletHandler.getAddress(),
+      handlers,
+    );
   } catch (e) {
     console.log(e);
     captureException(e, {
@@ -362,7 +376,57 @@ async function enableSolanaWallet(
     );
   }
 
-  setSolanaSession(selectedWalletName, srcChain, handlers);
+  setAddressSession(
+    selectedWalletName,
+    srcChain,
+    solWalletHandler.getAddress(),
+    handlers,
+  );
+  return true;
+}
+
+async function onBitcoinAccountChanged(
+  selectedWalletName: string,
+  srcChain: string,
+  handlers: ConnectHandlers,
+): Promise<void> {
+  setAddressSession(
+    selectedWalletName,
+    srcChain,
+    btcWalletHandler.getAddress(),
+    handlers,
+  );
+}
+
+async function onBitcoinDisconnected(
+  handlers: ConnectHandlers,
+  reason?: unknown,
+): Promise<void> {
+  if (reason) handlers.onError?.(formatUserError(reason));
+  await disconnectWallet(handlers);
+}
+
+async function enableBitcoinWallet(
+  selectedWalletName: string,
+  srcChain: string,
+  settings: SettingsResponse,
+  handlers: ConnectHandlers,
+) {
+  if (!getSrcChains(settings).some((x) => x.id === srcChain)) {
+    captureAndThrowError(
+      `Chain: ${srcChain} not supported.`,
+      "connect.ts",
+      "enableBitcoinWallet",
+    );
+  }
+
+  await btcWalletHandler.enable(
+    selectedWalletName,
+    () => onBitcoinAccountChanged(selectedWalletName, srcChain, handlers),
+    (reason) => onBitcoinDisconnected(handlers, reason),
+  );
+
+  await onBitcoinAccountChanged(selectedWalletName, srcChain, handlers);
   return true;
 }
 
@@ -413,6 +477,25 @@ async function enableWallet(
     return false;
   }
 
+  if (isBitcoinChain(srcChain)) {
+    try {
+      return await enableBitcoinWallet(
+        selectedWalletName,
+        srcChain,
+        settings,
+        handlers,
+      );
+    } catch (e) {
+      console.log(e);
+      captureException(e, {
+        tags: { component: "connect.ts", action: "enableWallet" },
+      });
+      handlers.onError?.(formatUserError(e));
+    }
+    void btcWalletHandler.disconnect();
+    return false;
+  }
+
   try {
     return await enableCardanoWallet(
       selectedWalletName,
@@ -439,10 +522,11 @@ export async function disconnectWallet(handlers?: ConnectHandlers) {
   cardanoWalletHandler.clearEnabledWallet();
   evmWalletHandler.clearEnabledWallet();
   await solWalletHandler.disconnect();
+  await btcWalletHandler.disconnect();
   handlers?.onSession(null);
 }
 
-/** Connect the first installed wallet for the source chain (MetaMask / Phantom / Eternl). */
+/** Connect the first installed wallet for the source chain (MetaMask / Phantom / Xverse, UniSat, OKX / Eternl). */
 export async function connectWallet(
   srcChain: string,
   dstChain: string,
@@ -457,6 +541,8 @@ export async function connectWallet(
   } else if (isSolanaChain(srcChain)) {
     const wallets = solWalletHandler.getInstalledWallets();
     wallet = wallets.length > 0 ? wallets[0].name : undefined;
+  } else if (isBitcoinChain(srcChain)) {
+    wallet = btcWalletHandler.getInstalledWallets()[0]?.name;
   } else {
     const wallets = cardanoWalletHandler.getInstalledWallets();
     wallet = wallets.length > 0 ? wallets[0].name : undefined;
@@ -467,7 +553,9 @@ export async function connectWallet(
       ? EVM_SUPPORTED_WALLETS.map((w) => w.name).join(", ")
       : isSolanaChain(srcChain)
         ? SOL_SUPPORTED_WALLETS.map((w) => w.name).join(", ")
-        : SUPPORTED_WALLETS.join(", ");
+        : isBitcoinChain(srcChain)
+          ? BTC_SUPPORTED_WALLETS.join(", ")
+          : SUPPORTED_WALLETS.join(", ");
     handlers.onError?.(
       `Can not find any supported wallets installed. Supported wallet for selected network: ${supportedWallets}`,
     );

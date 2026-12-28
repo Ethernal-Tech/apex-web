@@ -13,6 +13,7 @@ export enum ApexBridgeNetwork {
   MainnetScroll = "MainnetScroll",
   MainnetUnichain = "MainnetUnichain",
   MainnetSolana = "MainnetSolana",
+  MainnetBitcoin = "MainnetBitcoin",
   TestnetPrime = "TestnetPrime",
   TestnetVector = "TestnetVector",
   TestnetNexus = "TestnetNexus",
@@ -27,6 +28,7 @@ export enum ApexBridgeNetwork {
   TestnetScroll = "TestnetScroll",
   TestnetUnichain = "TestnetUnichain",
   TestnetSolana = "TestnetSolana",
+  TestnetBitcoin = "TestnetBitcoin",
 }
 
 export enum UtxoRetrieverEnum {

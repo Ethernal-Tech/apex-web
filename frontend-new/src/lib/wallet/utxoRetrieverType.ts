@@ -1,11 +1,11 @@
-import { isEvmChain, isSolanaChain } from "@/lib/chains";
+import { isBitcoinChain, isEvmChain, isSolanaChain } from "@/lib/chains";
 import { UtxoRetrieverEnum } from "@/lib/wallet/enums";
 import cardanoWalletHandler from "@/lib/wallet/cardanoWallet";
 
 const supportedWalletVersion = { major: 2, minor: 0, patch: 9, build: 14 };
 
 export const getUtxoRetrieverType = (chain: string): UtxoRetrieverEnum => {
-  if (isEvmChain(chain) || isSolanaChain(chain)) {
+  if (isEvmChain(chain) || isSolanaChain(chain) || isBitcoinChain(chain)) {
     return UtxoRetrieverEnum.Wallet;
   }
 

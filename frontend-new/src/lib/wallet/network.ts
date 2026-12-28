@@ -1,4 +1,5 @@
 import {
+  BitcoinNetworkType,
   CardanoNetworkType,
   SolanaNetworkType,
 } from "@/lib/wallet/address/types";
@@ -171,6 +172,16 @@ const CHAIN_DATA: Record<string, ChainData> = {
       network: ApexBridgeNetwork.TestnetSolana,
     },
   },
+  bitcoin: {
+    mainnet: {
+      networkID: BitcoinNetworkType.MainNetNetwork,
+      network: ApexBridgeNetwork.MainnetBitcoin,
+    },
+    testnet: {
+      networkID: BitcoinNetworkType.TestNetNetwork,
+      network: ApexBridgeNetwork.TestnetBitcoin,
+    },
+  },
 };
 
 const NETWORK_TO_CHAIN: {
@@ -192,6 +203,7 @@ const NETWORK_TO_CHAIN: {
     [ApexBridgeNetwork.MainnetScroll]: "scroll",
     [ApexBridgeNetwork.MainnetUnichain]: "unichain",
     [ApexBridgeNetwork.MainnetSolana]: "solana",
+    [ApexBridgeNetwork.MainnetBitcoin]: "bitcoin",
   },
   testnet: {
     [ApexBridgeNetwork.TestnetPrime]: "prime",
@@ -208,6 +220,7 @@ const NETWORK_TO_CHAIN: {
     [ApexBridgeNetwork.TestnetScroll]: "scroll",
     [ApexBridgeNetwork.TestnetUnichain]: "unichain",
     [ApexBridgeNetwork.TestnetSolana]: "solana",
+    [ApexBridgeNetwork.TestnetBitcoin]: "bitcoin",
   },
 };
 

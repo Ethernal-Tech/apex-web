@@ -2,6 +2,7 @@ import { toast } from "sonner";
 import { convertApexToDfm } from "@/lib/amount";
 import type { ISettingsState } from "@/lib/api/settings";
 import {
+  createBitcoinTransactionAction,
   createCardanoTransactionAction,
   createEthTransactionAction,
   createSolanaTransactionAction,
@@ -9,6 +10,8 @@ import {
 import { isLZBridging, toApexBridge } from "@/lib/bridging/mode";
 import {
   getLayerZeroTransferResponse,
+  resendBitcoinTx,
+  signAndSubmitBitcoinTx,
   signAndSubmitCardanoTx,
   signAndSubmitEthTx,
   signAndSubmitLayerZeroTx,
@@ -16,15 +19,23 @@ import {
 } from "@/lib/bridging/submitTx";
 import type { UpdateSubmitLoadingState } from "@/lib/bridging/statusUtils";
 import { validateSubmitTxInputs } from "@/lib/bridging/validate";
-import { isCardanoChain, isEvmChain, isSolanaChain } from "@/lib/chains";
+import {
+  isBitcoinChain,
+  isCardanoChain,
+  isEvmChain,
+  isSolanaChain,
+} from "@/lib/chains";
 import { ErrorResponse, tryCatchJsonByAction } from "@/lib/fetchUtils";
 import { formatUserError } from "@/lib/formatUserError";
+import btcWalletHandler from "@/lib/wallet/btcWallet";
 import cardanoWalletHandler from "@/lib/wallet/cardanoWallet";
 import { captureAndThrowError, captureException } from "@/lib/wallet/errors";
 import solWalletHandler from "@/lib/wallet/solWallet";
 import type { PendingBridgeTx } from "@/lib/bridging/pendingTx";
 import {
   ChainEnum,
+  CreateBitcoinTransactionDto,
+  CreateBitcoinTransactionFullResponseDto,
   CreateCardanoTransactionResponseDto,
   CreateEthTransactionFullResponseDto,
   CreateSolanaTransactionFullResponseDto,
@@ -46,6 +57,8 @@ type SubmitParams = {
   /** Human-readable amount (same units as the transfer form). */
   amountDisplay: string;
   tokenID: number;
+  /** The source network fee the form showed; only Bitcoin checks it. */
+  shownNetworkFee?: string;
   updateLoadingState: (state: UpdateSubmitLoadingState) => void;
 };
 
@@ -127,6 +140,46 @@ async function createCardanoTx(
       createResponse.err,
       "bridgeSubmit.ts",
       "createCardanoTx",
+    );
+  }
+  return { createTxDto, createResponse };
+}
+
+async function createBitcoinTx(
+  settings: ISettingsState,
+  srcChain: string,
+  dstChain: string,
+  senderAddress: string,
+  destinationAddress: string,
+  amountDfm: string,
+  tokenID: number,
+): Promise<{
+  createTxDto: CreateTransactionDto;
+  createResponse: CreateBitcoinTransactionFullResponseDto;
+}> {
+  await btcWalletHandler.checkActiveAddress(senderAddress);
+
+  const createTxDto = new CreateBitcoinTransactionDto({
+    ...prepareCreateTxDto(
+      settings,
+      srcChain,
+      dstChain,
+      senderAddress,
+      destinationAddress,
+      amountDfm,
+      tokenID,
+    ),
+    senderPublicKey: btcWalletHandler.getPublicKey(),
+  });
+  const createResponse = await tryCatchJsonByAction(
+    createBitcoinTransactionAction.bind(null, createTxDto),
+    false,
+  );
+  if (createResponse instanceof ErrorResponse) {
+    captureAndThrowError(
+      createResponse.err,
+      "bridgeSubmit.ts",
+      "createBitcoinTx",
     );
   }
   return { createTxDto, createResponse };
@@ -226,6 +279,7 @@ export async function submitBridgeTransfer(
     destinationAddress,
     amountDisplay,
     tokenID,
+    shownNetworkFee,
     updateLoadingState,
   } = params;
 
@@ -314,6 +368,37 @@ export async function submitBridgeTransfer(
           created.createResponse,
           updateLoadingState,
         )) ?? undefined
+      );
+    }
+
+    if (isBitcoinChain(srcChain)) {
+      const resent = await resendBitcoinTx(
+        prepareCreateTxDto(
+          settings,
+          srcChain,
+          dstChain,
+          senderAddress,
+          destinationAddress,
+          amountDfm,
+          tokenID,
+        ),
+      );
+      if (resent) return resent;
+
+      const created = await createBitcoinTx(
+        settings,
+        srcChain,
+        dstChain,
+        senderAddress,
+        destinationAddress,
+        amountDfm,
+        tokenID,
+      );
+      return await signAndSubmitBitcoinTx(
+        created.createTxDto,
+        created.createResponse,
+        shownNetworkFee,
+        updateLoadingState,
       );
     }
 

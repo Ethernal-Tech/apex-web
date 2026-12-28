@@ -20,3 +20,8 @@ export enum SolanaNetworkType {
   MainNetNetwork = 1,
   TestNetNetwork = 0,
 }
+
+export enum BitcoinNetworkType {
+  MainNetNetwork = 1,
+  TestNetNetwork = 0,
+}

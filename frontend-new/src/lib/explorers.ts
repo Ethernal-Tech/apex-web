@@ -35,6 +35,10 @@ const ADDRESS_EXPLORERS: Record<
     mainnet: "https://explorer.solana.com",
     testnet: "https://explorer.solana.com",
   },
+  bitcoin: {
+    mainnet: "https://mempool.space",
+    testnet: `https://mempool.space/${appSettings.bitcoinTestnet}`,
+  },
   base: {
     mainnet: "https://basescan.org",
     testnet: "https://sepolia.basescan.org",

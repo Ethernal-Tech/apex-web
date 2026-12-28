@@ -1,6 +1,8 @@
 import developmentSettings from "./appSettings_development.json";
 import productionSettings from "./appSettings_production.json";
 
+export type BitcoinTestnet = "testnet4" | "signet";
+
 type AppSettingsJson = {
   apiUrl: string;
   /** Public origin of this frontend, no trailing slash. Used for canonical/og URLs. */
@@ -16,6 +18,8 @@ type AppSettingsJson = {
   potentialWalletFee: number;
   disableSentry?: boolean;
   isMainnet: boolean;
+  /** Bitcoin network a testnet build bridges on. */
+  bitcoinTestnet: BitcoinTestnet;
   isSkyline: boolean;
   balanceFormatting: boolean;
 };
@@ -34,6 +38,7 @@ class AppSettings {
   private _potentialWalletFee = 0;
   private _disableSentry = false;
   private _isMainnet = false;
+  private _bitcoinTestnet: BitcoinTestnet = "testnet4";
   private _isSkyline = false;
   private _balanceFormatting = false;
 
@@ -56,6 +61,7 @@ class AppSettings {
     this._potentialWalletFee = settingsJson.potentialWalletFee;
     this._disableSentry = settingsJson.disableSentry ?? false;
     this._isMainnet = settingsJson.isMainnet;
+    this._bitcoinTestnet = settingsJson.bitcoinTestnet;
     this._isSkyline = settingsJson.isSkyline;
     this._balanceFormatting = settingsJson.balanceFormatting;
   }
@@ -110,6 +116,10 @@ class AppSettings {
 
   get isMainnet(): boolean {
     return this._isMainnet;
+  }
+
+  get bitcoinTestnet(): BitcoinTestnet {
+    return this._bitcoinTestnet;
   }
 
   get isSkyline(): boolean {

@@ -350,6 +350,147 @@ export class TransactionControllerClient extends BaseClient {
         return Promise.resolve<CreateSolanaTransactionFullResponseDto>(null as any);
     }
     /**
+     * Create a Bitcoin bridging transaction
+     * @return Success
+     */
+    createBitcoin(body: CreateBitcoinTransactionDto): Promise<CreateBitcoinTransactionFullResponseDto> {
+        let url_ = this.baseUrl + "/transaction/createBitcoin";
+        url_ = url_.replace(/[?&]$/, "");
+
+        const content_ = JSON.stringify(body);
+
+        let options_: RequestInit = {
+            body: content_,
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+                "Accept": "application/json"
+            }
+        };
+
+        return this.transformOptions(options_).then(transformedOptions_ => {
+            return this.http.fetch(url_, transformedOptions_);
+        }).then((_response: Response) => {
+            return this.processCreateBitcoin(_response);
+        });
+    }
+
+    protected processCreateBitcoin(response: Response): Promise<CreateBitcoinTransactionFullResponseDto> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            let result200: any = null;
+            let resultData200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result200 = CreateBitcoinTransactionFullResponseDto.fromJS(resultData200);
+            return result200;
+            });
+        } else if (status === 400) {
+            return response.text().then((_responseText) => {
+            return throwException("Bad Request", status, _responseText, _headers);
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<CreateBitcoinTransactionFullResponseDto>(null as any);
+    }
+    /**
+     * Get fees required for a Bitcoin bridging transaction
+     * @return Success
+     */
+    getBitcoinTxFee(body: CreateBitcoinTransactionDto): Promise<BitcoinTransactionFeeResponseDto> {
+        let url_ = this.baseUrl + "/transaction/getBitcoinTxFee";
+        url_ = url_.replace(/[?&]$/, "");
+
+        const content_ = JSON.stringify(body);
+
+        let options_: RequestInit = {
+            body: content_,
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+                "Accept": "application/json"
+            }
+        };
+
+        return this.transformOptions(options_).then(transformedOptions_ => {
+            return this.http.fetch(url_, transformedOptions_);
+        }).then((_response: Response) => {
+            return this.processGetBitcoinTxFee(_response);
+        });
+    }
+
+    protected processGetBitcoinTxFee(response: Response): Promise<BitcoinTransactionFeeResponseDto> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            let result200: any = null;
+            let resultData200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result200 = BitcoinTransactionFeeResponseDto.fromJS(resultData200);
+            return result200;
+            });
+        } else if (status === 400) {
+            return response.text().then((_responseText) => {
+            return throwException("Bad Request", status, _responseText, _headers);
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<BitcoinTransactionFeeResponseDto>(null as any);
+    }
+    /**
+     * Broadcast a signed Bitcoin bridging transaction
+     * @return Success
+     */
+    submitBitcoin(body: SubmitBitcoinTransactionDto): Promise<SubmitBitcoinTransactionResponseDto> {
+        let url_ = this.baseUrl + "/transaction/submitBitcoin";
+        url_ = url_.replace(/[?&]$/, "");
+
+        const content_ = JSON.stringify(body);
+
+        let options_: RequestInit = {
+            body: content_,
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+                "Accept": "application/json"
+            }
+        };
+
+        return this.transformOptions(options_).then(transformedOptions_ => {
+            return this.http.fetch(url_, transformedOptions_);
+        }).then((_response: Response) => {
+            return this.processSubmitBitcoin(_response);
+        });
+    }
+
+    protected processSubmitBitcoin(response: Response): Promise<SubmitBitcoinTransactionResponseDto> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            let result200: any = null;
+            let resultData200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result200 = SubmitBitcoinTransactionResponseDto.fromJS(resultData200);
+            return result200;
+            });
+        } else if (status === 400) {
+            return response.text().then((_responseText) => {
+            return throwException("Bad Request", status, _responseText, _headers);
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<SubmitBitcoinTransactionResponseDto>(null as any);
+    }
+    /**
      * Layer Zero transfer proxy call
      * @return OK - Returns data recieved from Layer Zero API.
      */
@@ -1005,6 +1146,10 @@ export class BridgingSettingsDto implements IBridgingSettingsDto {
     directionConfig!: { [key: string]: BridgingSettingsDirectionConfigDto; };
     /** Ecosystem tokens */
     ecosystemTokens!: BridgingSettingsEcosystemTokenDto[];
+    /** For each Bitcoin chain, the number of confirmations a deposit needs */
+    bitcoinConfirmationBlockCount?: { [key: string]: number; } | undefined;
+    /** For each Bitcoin chain, the maximum value of a bridging request to or from it, in satoshis */
+    bitcoinMaxAmountAllowedToBridgeSats?: { [key: string]: number; } | undefined;
 
     [key: string]: any;
 
@@ -1071,6 +1216,20 @@ export class BridgingSettingsDto implements IBridgingSettingsDto {
                 }
             }
             this.maxReceiversPerBridgingRequest = _data["maxReceiversPerBridgingRequest"];
+            if (_data["bitcoinConfirmationBlockCount"]) {
+                this.bitcoinConfirmationBlockCount = {} as any;
+                for (let key in _data["bitcoinConfirmationBlockCount"]) {
+                    if (_data["bitcoinConfirmationBlockCount"].hasOwnProperty(key))
+                        (this.bitcoinConfirmationBlockCount as any)![key] = _data["bitcoinConfirmationBlockCount"][key];
+                }
+            }
+            if (_data["bitcoinMaxAmountAllowedToBridgeSats"]) {
+                this.bitcoinMaxAmountAllowedToBridgeSats = {} as any;
+                for (let key in _data["bitcoinMaxAmountAllowedToBridgeSats"]) {
+                    if (_data["bitcoinMaxAmountAllowedToBridgeSats"].hasOwnProperty(key))
+                        (this.bitcoinMaxAmountAllowedToBridgeSats as any)![key] = _data["bitcoinMaxAmountAllowedToBridgeSats"][key];
+                }
+            }
             if (_data["directionConfig"]) {
                 this.directionConfig = {} as any;
                 for (let key in _data["directionConfig"]) {
@@ -1138,6 +1297,20 @@ export class BridgingSettingsDto implements IBridgingSettingsDto {
             }
         }
         data["maxReceiversPerBridgingRequest"] = this.maxReceiversPerBridgingRequest;
+        if (this.bitcoinConfirmationBlockCount) {
+            data["bitcoinConfirmationBlockCount"] = {};
+            for (let key in this.bitcoinConfirmationBlockCount) {
+                if (this.bitcoinConfirmationBlockCount.hasOwnProperty(key))
+                    (data["bitcoinConfirmationBlockCount"] as any)[key] = (this.bitcoinConfirmationBlockCount as any)[key];
+            }
+        }
+        if (this.bitcoinMaxAmountAllowedToBridgeSats) {
+            data["bitcoinMaxAmountAllowedToBridgeSats"] = {};
+            for (let key in this.bitcoinMaxAmountAllowedToBridgeSats) {
+                if (this.bitcoinMaxAmountAllowedToBridgeSats.hasOwnProperty(key))
+                    (data["bitcoinMaxAmountAllowedToBridgeSats"] as any)[key] = (this.bitcoinMaxAmountAllowedToBridgeSats as any)[key];
+            }
+        }
         if (this.directionConfig) {
             data["directionConfig"] = {};
             for (let key in this.directionConfig) {
@@ -1177,6 +1350,10 @@ export interface IBridgingSettingsDto {
     directionConfig: { [key: string]: BridgingSettingsDirectionConfigDto; };
     /** Ecosystem tokens */
     ecosystemTokens: BridgingSettingsEcosystemTokenDto[];
+    /** For each Bitcoin chain, the number of confirmations a deposit needs */
+    bitcoinConfirmationBlockCount?: { [key: string]: number; } | undefined;
+    /** For each Bitcoin chain, the maximum value of a bridging request to or from it, in satoshis */
+    bitcoinMaxAmountAllowedToBridgeSats?: { [key: string]: number; } | undefined;
 
     [key: string]: any;
 }
@@ -1575,6 +1752,7 @@ export enum ChainApexBridgeEnum {
     Scroll = "scroll",
     Unichain = "unichain",
     Solana = "solana",
+    Bitcoin = "bitcoin",
 }
 
 export class CreateTransactionDto implements ICreateTransactionDto {
@@ -2249,6 +2427,474 @@ export interface ICreateSolanaTransactionFullResponseDto {
     [key: string]: any;
 }
 
+export class BitcoinUtxoDto implements IBitcoinUtxoDto {
+    /** Transaction hash */
+    hash!: string;
+    /** Output index */
+    index!: number;
+
+    [key: string]: any;
+
+    constructor(data?: IBitcoinUtxoDto) {
+        if (data) {
+            for (var property in data) {
+                if (data.hasOwnProperty(property))
+                    (this as any)[property] = (data as any)[property];
+            }
+        }
+    }
+
+    init(_data?: any) {
+        if (_data) {
+            for (var property in _data) {
+                if (_data.hasOwnProperty(property))
+                    this[property] = _data[property];
+            }
+            this.hash = _data["hash"];
+            this.index = _data["index"];
+        }
+    }
+
+    static fromJS(data: any): BitcoinUtxoDto {
+        data = typeof data === 'object' ? data : {};
+        let result = new BitcoinUtxoDto();
+        result.init(data);
+        return result;
+    }
+
+    toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        for (var property in this) {
+            if (this.hasOwnProperty(property))
+                data[property] = this[property];
+        }
+        data["hash"] = this.hash;
+        data["index"] = this.index;
+        return data;
+    }
+}
+
+export interface IBitcoinUtxoDto {
+    /** Transaction hash */
+    hash: string;
+    /** Output index */
+    index: number;
+
+    [key: string]: any;
+}
+
+export class CreateBitcoinTransactionDto extends CreateTransactionDto implements ICreateBitcoinTransactionDto {
+    /** Public key of the sender address in hex, as the wallet returns it. Required for P2SH addresses, recommended for taproot ones */
+    senderPublicKey?: string | undefined;
+    /** UTXOs of the sender that must not be spent, such as those that carry inscriptions or runes */
+    skipUtxos?: BitcoinUtxoDto[] | undefined;
+
+    constructor(data?: ICreateBitcoinTransactionDto) {
+        super(data);
+        // the fields of this class are initialized after super() has set them
+        if (data) {
+            this.senderPublicKey = data.senderPublicKey;
+            this.skipUtxos = data.skipUtxos;
+        }
+    }
+
+    init(_data?: any) {
+        super.init(_data);
+        if (_data) {
+            this.senderPublicKey = _data["senderPublicKey"];
+            if (Array.isArray(_data["skipUtxos"])) {
+                this.skipUtxos = [] as any;
+                for (let item of _data["skipUtxos"])
+                    this.skipUtxos!.push(BitcoinUtxoDto.fromJS(item));
+            }
+        }
+    }
+
+    static fromJS(data: any): CreateBitcoinTransactionDto {
+        data = typeof data === 'object' ? data : {};
+        let result = new CreateBitcoinTransactionDto();
+        result.init(data);
+        return result;
+    }
+
+    toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        super.toJSON(data);
+        data["senderPublicKey"] = this.senderPublicKey;
+        if (Array.isArray(this.skipUtxos)) {
+            data["skipUtxos"] = [];
+            for (let item of this.skipUtxos)
+                data["skipUtxos"].push(item ? item.toJSON() : undefined as any);
+        }
+        return data;
+    }
+}
+
+export interface ICreateBitcoinTransactionDto extends ICreateTransactionDto {
+    /** Public key of the sender address in hex, as the wallet returns it. Required for P2SH addresses, recommended for taproot ones */
+    senderPublicKey?: string | undefined;
+    /** UTXOs of the sender that must not be spent, such as those that carry inscriptions or runes */
+    skipUtxos?: BitcoinUtxoDto[] | undefined;
+}
+
+export class BitcoinTransactionResponseDto implements IBitcoinTransactionResponseDto {
+    /** Unsigned transaction as a PSBT, encoded as base64 */
+    psbt!: string;
+    /** Number of inputs. The sender address signs all of them */
+    inputCount!: number;
+    /** Network fee, in satoshis */
+    txFee!: string;
+    /** Fee rate the network fee is computed from, in sat/vB */
+    feeRate!: number;
+
+    [key: string]: any;
+
+    constructor(data?: IBitcoinTransactionResponseDto) {
+        if (data) {
+            for (var property in data) {
+                if (data.hasOwnProperty(property))
+                    (this as any)[property] = (data as any)[property];
+            }
+        }
+    }
+
+    init(_data?: any) {
+        if (_data) {
+            for (var property in _data) {
+                if (_data.hasOwnProperty(property))
+                    this[property] = _data[property];
+            }
+            this.psbt = _data["psbt"];
+            this.inputCount = _data["inputCount"];
+            this.txFee = _data["txFee"];
+            this.feeRate = _data["feeRate"];
+        }
+    }
+
+    static fromJS(data: any): BitcoinTransactionResponseDto {
+        data = typeof data === 'object' ? data : {};
+        let result = new BitcoinTransactionResponseDto();
+        result.init(data);
+        return result;
+    }
+
+    toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        for (var property in this) {
+            if (this.hasOwnProperty(property))
+                data[property] = this[property];
+        }
+        data["psbt"] = this.psbt;
+        data["inputCount"] = this.inputCount;
+        data["txFee"] = this.txFee;
+        data["feeRate"] = this.feeRate;
+        return data;
+    }
+}
+
+export interface IBitcoinTransactionResponseDto {
+    /** Unsigned transaction as a PSBT, encoded as base64 */
+    psbt: string;
+    /** Number of inputs. The sender address signs all of them */
+    inputCount: number;
+    /** Network fee, in satoshis */
+    txFee: string;
+    /** Fee rate the network fee is computed from, in sat/vB */
+    feeRate: number;
+
+    [key: string]: any;
+}
+
+export class BridgingBitcoinTransactionResponseDto implements IBridgingBitcoinTransactionResponseDto {
+    /** Bitcoin tx to be signed */
+    btcTx!: BitcoinTransactionResponseDto;
+    /** Bridging fee, in satoshis */
+    bridgingFee!: string;
+    /** Operation fee, in satoshis */
+    operationFee!: string;
+    /** Amount the receiver gets, in satoshis. Up to 99 satoshis lower than requested for Cardano chains, which have 6 decimals */
+    amount!: string;
+    tokenID!: number;
+
+    [key: string]: any;
+
+    constructor(data?: IBridgingBitcoinTransactionResponseDto) {
+        if (data) {
+            for (var property in data) {
+                if (data.hasOwnProperty(property))
+                    (this as any)[property] = (data as any)[property];
+            }
+        }
+        if (!data) {
+            this.btcTx = new BitcoinTransactionResponseDto();
+        }
+    }
+
+    init(_data?: any) {
+        if (_data) {
+            for (var property in _data) {
+                if (_data.hasOwnProperty(property))
+                    this[property] = _data[property];
+            }
+            this.btcTx = _data["btcTx"] ? BitcoinTransactionResponseDto.fromJS(_data["btcTx"]) : new BitcoinTransactionResponseDto();
+            this.bridgingFee = _data["bridgingFee"];
+            this.operationFee = _data["operationFee"];
+            this.amount = _data["amount"];
+            this.tokenID = _data["tokenID"];
+        }
+    }
+
+    static fromJS(data: any): BridgingBitcoinTransactionResponseDto {
+        data = typeof data === 'object' ? data : {};
+        let result = new BridgingBitcoinTransactionResponseDto();
+        result.init(data);
+        return result;
+    }
+
+    toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        for (var property in this) {
+            if (this.hasOwnProperty(property))
+                data[property] = this[property];
+        }
+        data["btcTx"] = this.btcTx ? this.btcTx.toJSON() : undefined as any;
+        data["bridgingFee"] = this.bridgingFee;
+        data["operationFee"] = this.operationFee;
+        data["amount"] = this.amount;
+        data["tokenID"] = this.tokenID;
+        return data;
+    }
+}
+
+export interface IBridgingBitcoinTransactionResponseDto {
+    /** Bitcoin tx to be signed */
+    btcTx: BitcoinTransactionResponseDto;
+    /** Bridging fee, in satoshis */
+    bridgingFee: string;
+    /** Operation fee, in satoshis */
+    operationFee: string;
+    /** Amount the receiver gets, in satoshis. Up to 99 satoshis lower than requested for Cardano chains, which have 6 decimals */
+    amount: string;
+    tokenID: number;
+
+    [key: string]: any;
+}
+
+export class CreateBitcoinTransactionFullResponseDto implements ICreateBitcoinTransactionFullResponseDto {
+    /** Bitcoin Bridging tx */
+    bridgingTx!: BridgingBitcoinTransactionResponseDto;
+
+    [key: string]: any;
+
+    constructor(data?: ICreateBitcoinTransactionFullResponseDto) {
+        if (data) {
+            for (var property in data) {
+                if (data.hasOwnProperty(property))
+                    (this as any)[property] = (data as any)[property];
+            }
+        }
+        if (!data) {
+            this.bridgingTx = new BridgingBitcoinTransactionResponseDto();
+        }
+    }
+
+    init(_data?: any) {
+        if (_data) {
+            for (var property in _data) {
+                if (_data.hasOwnProperty(property))
+                    this[property] = _data[property];
+            }
+            this.bridgingTx = _data["bridgingTx"] ? BridgingBitcoinTransactionResponseDto.fromJS(_data["bridgingTx"]) : new BridgingBitcoinTransactionResponseDto();
+        }
+    }
+
+    static fromJS(data: any): CreateBitcoinTransactionFullResponseDto {
+        data = typeof data === 'object' ? data : {};
+        let result = new CreateBitcoinTransactionFullResponseDto();
+        result.init(data);
+        return result;
+    }
+
+    toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        for (var property in this) {
+            if (this.hasOwnProperty(property))
+                data[property] = this[property];
+        }
+        data["bridgingTx"] = this.bridgingTx ? this.bridgingTx.toJSON() : undefined as any;
+        return data;
+    }
+}
+
+export interface ICreateBitcoinTransactionFullResponseDto {
+    /** Bitcoin Bridging tx */
+    bridgingTx: BridgingBitcoinTransactionResponseDto;
+
+    [key: string]: any;
+}
+
+export class BitcoinTransactionFeeResponseDto implements IBitcoinTransactionFeeResponseDto {
+    /** Network fee on the source chain, in satoshis */
+    fee!: string;
+    /** Bridging fee, in satoshis */
+    bridgingFee!: string;
+    /** Operation fee, in satoshis */
+    operationFee!: string;
+
+    [key: string]: any;
+
+    constructor(data?: IBitcoinTransactionFeeResponseDto) {
+        if (data) {
+            for (var property in data) {
+                if (data.hasOwnProperty(property))
+                    (this as any)[property] = (data as any)[property];
+            }
+        }
+    }
+
+    init(_data?: any) {
+        if (_data) {
+            for (var property in _data) {
+                if (_data.hasOwnProperty(property))
+                    this[property] = _data[property];
+            }
+            this.fee = _data["fee"];
+            this.bridgingFee = _data["bridgingFee"];
+            this.operationFee = _data["operationFee"];
+        }
+    }
+
+    static fromJS(data: any): BitcoinTransactionFeeResponseDto {
+        data = typeof data === 'object' ? data : {};
+        let result = new BitcoinTransactionFeeResponseDto();
+        result.init(data);
+        return result;
+    }
+
+    toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        for (var property in this) {
+            if (this.hasOwnProperty(property))
+                data[property] = this[property];
+        }
+        data["fee"] = this.fee;
+        data["bridgingFee"] = this.bridgingFee;
+        data["operationFee"] = this.operationFee;
+        return data;
+    }
+}
+
+export interface IBitcoinTransactionFeeResponseDto {
+    /** Network fee on the source chain, in satoshis */
+    fee: string;
+    /** Bridging fee, in satoshis */
+    bridgingFee: string;
+    /** Operation fee, in satoshis */
+    operationFee: string;
+
+    [key: string]: any;
+}
+
+export class SubmitBitcoinTransactionDto implements ISubmitBitcoinTransactionDto {
+    /** PSBT from createBitcoin signed by the sender's wallet, encoded as base64 or hex */
+    psbt!: string;
+
+    [key: string]: any;
+
+    constructor(data?: ISubmitBitcoinTransactionDto) {
+        if (data) {
+            for (var property in data) {
+                if (data.hasOwnProperty(property))
+                    (this as any)[property] = (data as any)[property];
+            }
+        }
+    }
+
+    init(_data?: any) {
+        if (_data) {
+            for (var property in _data) {
+                if (_data.hasOwnProperty(property))
+                    this[property] = _data[property];
+            }
+            this.psbt = _data["psbt"];
+        }
+    }
+
+    static fromJS(data: any): SubmitBitcoinTransactionDto {
+        data = typeof data === 'object' ? data : {};
+        let result = new SubmitBitcoinTransactionDto();
+        result.init(data);
+        return result;
+    }
+
+    toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        for (var property in this) {
+            if (this.hasOwnProperty(property))
+                data[property] = this[property];
+        }
+        data["psbt"] = this.psbt;
+        return data;
+    }
+}
+
+export interface ISubmitBitcoinTransactionDto {
+    /** PSBT from createBitcoin signed by the sender's wallet, encoded as base64 or hex */
+    psbt: string;
+
+    [key: string]: any;
+}
+
+export class SubmitBitcoinTransactionResponseDto implements ISubmitBitcoinTransactionResponseDto {
+    /** Transaction hash */
+    txHash!: string;
+
+    [key: string]: any;
+
+    constructor(data?: ISubmitBitcoinTransactionResponseDto) {
+        if (data) {
+            for (var property in data) {
+                if (data.hasOwnProperty(property))
+                    (this as any)[property] = (data as any)[property];
+            }
+        }
+    }
+
+    init(_data?: any) {
+        if (_data) {
+            for (var property in _data) {
+                if (_data.hasOwnProperty(property))
+                    this[property] = _data[property];
+            }
+            this.txHash = _data["txHash"];
+        }
+    }
+
+    static fromJS(data: any): SubmitBitcoinTransactionResponseDto {
+        data = typeof data === 'object' ? data : {};
+        let result = new SubmitBitcoinTransactionResponseDto();
+        result.init(data);
+        return result;
+    }
+
+    toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        for (var property in this) {
+            if (this.hasOwnProperty(property))
+                data[property] = this[property];
+        }
+        data["txHash"] = this.txHash;
+        return data;
+    }
+}
+
+export interface ISubmitBitcoinTransactionResponseDto {
+    /** Transaction hash */
+    txHash: string;
+
+    [key: string]: any;
+}
+
 /** Destination chain ID */
 export enum ChainEnum {
     Prime = "prime",
@@ -2265,6 +2911,7 @@ export enum ChainEnum {
     Base = "base",
     Bsc = "bsc",
     Solana = "solana",
+    Bitcoin = "bitcoin",
 }
 
 /** Status of bridging request */
