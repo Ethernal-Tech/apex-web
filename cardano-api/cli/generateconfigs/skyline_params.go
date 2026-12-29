@@ -20,6 +20,7 @@ const (
 	cardanoBridgingFeeAddressFlag   = "cardano-bridging-fee-address"
 	cardanoTreasuryAddressFlag      = "cardano-treasury-address"
 	cardanoOgmiosURLFlag            = "cardano-ogmios-url"
+	cardanoKupoURLFlag              = "cardano-kupo-url"
 	cardanoBlockfrostURLFlag        = "cardano-blockfrost-url"
 	cardanoBlockfrostAPIKeyFlag     = "cardano-blockfrost-api-key" //nolint:gosec
 	cardanoSocketPathFlag           = "cardano-socket-path"
@@ -31,6 +32,7 @@ const (
 	cardanoBridgingFeeAddressFlagDesc   = "cardano bridging fee address"
 	cardanoTreasuryAddressFlagDesc      = "cardano treasury address"
 	cardanoOgmiosURLFlagDesc            = "ogmios URL for cardano network"
+	cardanoKupoURLFlagDesc              = "(optional) kupo URL for cardano network, used only to retrieve UTXOs by address"
 	cardanoBlockfrostURLFlagDesc        = "blockfrost URL for cardano network"
 	cardanoBlockfrostAPIKeyFlagDesc     = "blockfrost API key for cardano network" //nolint:gosec
 	cardanoSocketPathFlagDesc           = "socket path for cardano network"
@@ -58,6 +60,7 @@ type skylineGenerateConfigsParams struct {
 	cardanoBridgingFeeAddress   string
 	cardanoTreasuryAddress      string
 	cardanoOgmiosURL            string
+	cardanoKupoURL              string
 	cardanoBlockfrostURL        string
 	cardanoBlockfrostAPIKey     string
 	cardanoSocketPath           string
@@ -154,6 +157,10 @@ func (p *skylineGenerateConfigsParams) validateFlags() error {
 
 	if p.cardanoOgmiosURL != "" && !common.IsValidHTTPURL(p.cardanoOgmiosURL) {
 		return fmt.Errorf("invalid cardano ogmios url: %s", p.cardanoOgmiosURL)
+	}
+
+	if p.cardanoKupoURL != "" && !common.IsValidHTTPURL(p.cardanoKupoURL) {
+		return fmt.Errorf("invalid cardano kupo url: %s", p.cardanoKupoURL)
 	}
 
 	err = validateAddress(
@@ -289,6 +296,12 @@ func (p *skylineGenerateConfigsParams) setFlags(cmd *cobra.Command) {
 		cardanoOgmiosURLFlag,
 		"",
 		cardanoOgmiosURLFlagDesc,
+	)
+	cmd.Flags().StringVar(
+		&p.cardanoKupoURL,
+		cardanoKupoURLFlag,
+		"",
+		cardanoKupoURLFlagDesc,
 	)
 	cmd.Flags().StringVar(
 		&p.cardanoBlockfrostURL,
@@ -542,6 +555,7 @@ func (p *skylineGenerateConfigsParams) Execute(
 				TreasuryAddress: p.cardanoTreasuryAddress,
 				ChainSpecific: &cardanotx.CardanoChainConfig{
 					OgmiosURL:            p.cardanoOgmiosURL,
+					KupoURL:              p.cardanoKupoURL,
 					BlockfrostURL:        p.cardanoBlockfrostURL,
 					BlockfrostAPIKey:     p.cardanoBlockfrostAPIKey,
 					UseDemeter:           defaultUseDemeter,
