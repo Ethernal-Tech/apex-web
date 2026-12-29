@@ -91,6 +91,7 @@ $ go run ./main.go generate-configs skyline \
 		--cardano-bridging-fee-address "<bridging fee address for cardano network>" \
 		--cardano-treasury-address "<treasury address for cardano network>" \
 		--cardano-ogmios-url "<ogmios URL for cardano network>" \
+		--cardano-kupo-url "<(optional) kupo URL for cardano network, used only to retrieve UTXOs by address>" \
 		--cardano-blockfrost-url "<blockfrost URL for cardano network>" \
 		--cardano-blockfrost-api-key "<blockfrost API key for cardano network>" \
 		--cardano-socket-path "<socket path for cardano network>" \
