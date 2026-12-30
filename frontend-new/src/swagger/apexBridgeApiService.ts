@@ -2954,6 +2954,8 @@ export class BridgeTransactionDto implements IBridgeTransactionDto {
     isLayerZero!: boolean;
     /** Is in refund phase */
     isRefund!: boolean;
+    /** Number of confirmations of the source transaction. Only for a single transaction from Bitcoin that the bridge has not taken over yet, and only when it is known. It can go down when the chain reorganizes. */
+    sourceConfirmations?: number | undefined;
 
     [key: string]: any;
 
@@ -2987,6 +2989,7 @@ export class BridgeTransactionDto implements IBridgeTransactionDto {
             this.finishedAt = _data["finishedAt"] ? new Date(_data["finishedAt"].toString()) : undefined as any;
             this.isLayerZero = _data["isLayerZero"];
             this.isRefund = _data["isRefund"];
+            this.sourceConfirmations = _data["sourceConfirmations"];
         }
     }
 
@@ -3018,6 +3021,7 @@ export class BridgeTransactionDto implements IBridgeTransactionDto {
         data["finishedAt"] = this.finishedAt ? this.finishedAt.toISOString() : undefined as any;
         data["isLayerZero"] = this.isLayerZero;
         data["isRefund"] = this.isRefund;
+        data["sourceConfirmations"] = this.sourceConfirmations;
         return data;
     }
 }
@@ -3050,6 +3054,8 @@ export interface IBridgeTransactionDto {
     isLayerZero: boolean;
     /** Is in refund phase */
     isRefund: boolean;
+    /** Number of confirmations of the source transaction. Only for a single transaction from Bitcoin that the bridge has not taken over yet, and only when it is known. It can go down when the chain reorganizes. */
+    sourceConfirmations?: number | undefined;
 
     [key: string]: any;
 }

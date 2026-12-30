@@ -24,6 +24,7 @@ import {
   convertDfmToDisplay,
   displayDecimals,
   formatBalanceParts,
+  formatPendingAmount,
   toFixedAmount,
   toFixedFloor,
   transferDecimals,
@@ -1143,6 +1144,7 @@ function TransferForm({
   const {
     balances,
     utxos: walletUtxos,
+    pendingAmount,
     loading: balancesLoading,
   } = useWalletBalances({
     account: walletAddress,
@@ -1170,6 +1172,8 @@ function TransferForm({
       displayDecimals(source.id),
     );
   }, [balances, currencyID, source.id]);
+
+  const pendingBalanceDisplay = formatPendingAmount(pendingAmount, source.id);
 
   const selectedTokenBalanceDisplay = useMemo(() => {
     if (!selectedToken || currencyID === undefined) return null;
@@ -1626,6 +1630,12 @@ function TransferForm({
                 </div>
               )}
 
+              {pendingBalanceDisplay && (
+                <p className="mt-1.5 text-xs text-muted-foreground">
+                  + {pendingBalanceDisplay} {currencyLabel} pending. You can
+                  bridge it once its transaction is in a Bitcoin block.
+                </p>
+              )}
               {selectedTokenBalanceDisplay && (
                 <div className="mt-1.5 flex items-baseline justify-between gap-3">
                   <div className="font-display text-xl font-semibold text-foreground">

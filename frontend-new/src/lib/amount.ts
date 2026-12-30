@@ -39,6 +39,19 @@ export function convertDfmToDisplay(
   return raw;
 }
 
+/** Pending part of a balance for display, undefined when there is none. */
+export function formatPendingAmount(
+  pendingAmount: string | undefined,
+  chain: string,
+): string | undefined {
+  if (!pendingAmount || BigInt(pendingAmount) === BigInt(0)) return undefined;
+
+  return toFixedAmount(
+    convertDfmToDisplay(pendingAmount, chain),
+    displayDecimals(chain),
+  );
+}
+
 export const convertUtxoDfmToApex = (dfm: string | number): string =>
   fromWei(dfm, "lovelace");
 

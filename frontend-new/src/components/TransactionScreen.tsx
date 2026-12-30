@@ -18,10 +18,15 @@ import { FooterSocials, FooterLegal } from "@/components/ui/footer-socials";
 import { AssetIcon } from "@/components/ui/asset-icon";
 import { NetworkBadge } from "@/components/NetworkToggle";
 import { BridgeHeader } from "@/components/BridgeHeader";
+import { Progress } from "@/components/ui/progress";
 import { Skeleton, ValueSkeleton } from "@/components/ui/skeleton";
 import { convertDfmToApex, displayDecimals, toFixedAmount } from "@/lib/amount";
 import { useSettings } from "@/hooks/use-settings";
 import { tokenInfosQueryOptions } from "@/lib/api/tokenInfos";
+import {
+  getBitcoinConfirmations,
+  type BitcoinConfirmations,
+} from "@/lib/bridging/bitcoinConfirmations";
 import {
   buildBridgingStepsFromStatus,
   getOverallStatusLabel,
@@ -294,6 +299,8 @@ export function TransactionScreen({
     shouldTrackBalances,
   });
 
+  const bitcoinConfirmations = getBitcoinConfirmations(tx, settings);
+
   return (
     <div className="flex min-h-screen flex-col bg-background text-foreground">
       <BridgeHeader>
@@ -497,6 +504,10 @@ export function TransactionScreen({
                       ))}
                     </div>
 
+                    {bitcoinConfirmations && (
+                      <ConfirmationsCard {...bitcoinConfirmations} />
+                    )}
+
                     {(liveBalances.source || liveBalances.destination) && (
                       <div className="mt-6 grid gap-2 border-t border-white/5 pt-4 sm:grid-cols-2">
                         {liveBalances.source && (
@@ -608,6 +619,26 @@ function ChainSummary({
   );
 }
 
+function ConfirmationsCard({
+  title,
+  description,
+  progress,
+}: BitcoinConfirmations) {
+  return (
+    <div className="mt-6 rounded-xl border border-white/10 bg-white/[0.03] px-3.5 py-3">
+      <div className="text-sm font-semibold text-foreground" role="status">
+        {title}
+      </div>
+      {progress !== undefined && (
+        <Progress value={progress} aria-label={title} className="mt-2" />
+      )}
+      <p className="mt-2 text-[11px] leading-relaxed text-muted-foreground">
+        {description}
+      </p>
+    </div>
+  );
+}
+
 function LiveBalanceCard({
   title,
   balance,
@@ -618,6 +649,7 @@ function LiveBalanceCard({
     address: string;
     symbol: string;
     amountDisplay: string | null;
+    pendingDisplay?: string;
     isLoading: boolean;
     isError: boolean;
   };
@@ -642,6 +674,11 @@ function LiveBalanceCard({
           "—"
         )}
       </div>
+      {!balance.isError && balance.pendingDisplay && (
+        <div className="mt-0.5 text-xs text-muted-foreground">
+          + {balance.pendingDisplay} {balance.symbol} pending
+        </div>
+      )}
     </div>
   );
 }

@@ -15,6 +15,7 @@ import (
 	"github.com/Ethernal-Tech/cardano-api/api/utils"
 	bitcointx "github.com/Ethernal-Tech/cardano-api/bitcoin"
 	"github.com/Ethernal-Tech/cardano-api/core"
+	"github.com/btcsuite/btcd/chainhash/v2"
 	"github.com/btcsuite/btcd/wire/v2"
 	cache "github.com/dgraph-io/ristretto"
 	"github.com/hashicorp/go-hclog"
@@ -23,25 +24,26 @@ import (
 
 const (
 	// same purpose as the Solana ones: the load on the public API does not depend on the number of users
-	bitcoinBalanceCacheDuration = 10 * time.Second
-	bitcoinBalanceTimeout       = 20 * time.Second
+	bitcoinBalanceCacheDuration       = 10 * time.Second
+	bitcoinConfirmationsCacheDuration = 30 * time.Second
+	bitcoinRequestTimeout             = 20 * time.Second
 )
 
 // BitcoinControllerImpl gives the frontends what they need from a Bitcoin chain, through the chain's
 // rate-limited tx provider
 type BitcoinControllerImpl struct {
-	appConfig     *core.AppConfig
-	balanceCache  *cache.Cache
-	balanceFlight singleflight.Group
-	logger        hclog.Logger
+	appConfig *core.AppConfig
+	cache     *cache.Cache
+	flight    singleflight.Group
+	logger    hclog.Logger
 }
 
 var _ core.APIController = (*BitcoinControllerImpl)(nil)
 
 func NewBitcoinController(appConfig *core.AppConfig, logger hclog.Logger) *BitcoinControllerImpl {
-	balanceCache, err := cache.NewCache(&cache.Config{
+	responseCache, err := cache.NewCache(&cache.Config{
 		NumCounters: 100_000, // recommended: 10x the number of items you expect to store
-		MaxCost:     10_000,  // every entry costs 1, so at most 10k addresses
+		MaxCost:     10_000,  // every entry costs 1, so at most 10k addresses and txs
 		BufferItems: 64,
 	})
 	if err != nil {
@@ -49,9 +51,9 @@ func NewBitcoinController(appConfig *core.AppConfig, logger hclog.Logger) *Bitco
 	}
 
 	return &BitcoinControllerImpl{
-		appConfig:    appConfig,
-		balanceCache: balanceCache,
-		logger:       logger,
+		appConfig: appConfig,
+		cache:     responseCache,
+		logger:    logger,
 	}
 }
 
@@ -62,6 +64,7 @@ func (*BitcoinControllerImpl) GetPathPrefix() string {
 func (c *BitcoinControllerImpl) GetEndpoints() []*core.APIEndpoint {
 	return []*core.APIEndpoint{
 		{Path: getBalancePath, Method: http.MethodGet, Handler: c.getBalance},
+		{Path: "GetTxConfirmations", Method: http.MethodGet, Handler: c.getTxConfirmations},
 		{Path: "SubmitTx", Method: http.MethodPost, Handler: c.submitTx},
 	}
 }
@@ -99,32 +102,11 @@ func (c *BitcoinControllerImpl) getBalance(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
-	cacheKey := chainConfig.ChainID + "/" + address
-
-	if c.balanceCache != nil {
-		if cached, found := c.balanceCache.Get(cacheKey); found {
-			utils.WriteResponse(w, r, http.StatusOK, cached, c.logger)
-
-			return
-		}
-	}
-
-	balance, err, _ := c.balanceFlight.Do(cacheKey, func() (any, error) {
-		// shared by every request waiting on this key, so one client going away must not cancel it
-		ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), bitcoinBalanceTimeout)
-		defer cancel()
-
-		balance, err := fetchBitcoinBalance(ctx, chainConfig, address)
-		if err != nil {
-			return nil, err
-		}
-
-		if c.balanceCache != nil {
-			c.balanceCache.SetWithTTL(cacheKey, balance, 1, bitcoinBalanceCacheDuration)
-		}
-
-		return balance, nil
-	})
+	balance, err := c.cached(
+		r.Context(), "balance/"+chainConfig.ChainID+"/"+address, bitcoinBalanceCacheDuration,
+		func(ctx context.Context) (any, error) {
+			return fetchBitcoinBalance(ctx, chainConfig, address)
+		})
 	if err != nil {
 		utils.WriteErrorResponse(w, r, http.StatusInternalServerError, fmt.Errorf("get balance: %w", err), c.logger)
 
@@ -132,6 +114,56 @@ func (c *BitcoinControllerImpl) getBalance(w http.ResponseWriter, r *http.Reques
 	}
 
 	utils.WriteResponse(w, r, http.StatusOK, balance, c.logger)
+}
+
+// @Summary Get the number of confirmations of a Bitcoin transaction
+// @Description Returns 0 for a transaction that is not in a block, also when the network does not know it. The number can go down when the chain reorganizes. Responses are cached per transaction for some seconds.
+// @Tags Bitcoin
+// @Produce json
+// @Param chainId query string true "Bitcoin chain ID"
+// @Param txHash query string true "Transaction hash"
+// @Success 200 {object} response.BitcoinTxConfirmationsResponse "OK - Number of confirmations."
+// @Failure 400 {object} response.ErrorResponse "Bad Request – missing/invalid query params or unsupported chain."
+// @Failure 401 {object} response.ErrorResponse "Unauthorized – API key missing or invalid."
+// @Failure 500 {object} response.ErrorResponse "Internal server error – the lookup failed."
+// @Security ApiKeyAuth
+// @Router /Bitcoin/GetTxConfirmations [get]
+func (c *BitcoinControllerImpl) getTxConfirmations(w http.ResponseWriter, r *http.Request) {
+	c.logger.Debug("getTxConfirmations request", "url", r.URL)
+
+	query := r.URL.Query()
+
+	chainConfig, err := c.resolveChain(query.Get("chainId"))
+	if err != nil {
+		utils.WriteErrorResponse(w, r, http.StatusBadRequest, err, c.logger)
+
+		return
+	}
+
+	// NewHashFromStr pads a shorter string
+	rawTxHash := strings.TrimSpace(query.Get("txHash"))
+
+	txHash, err := chainhash.NewHashFromStr(rawTxHash)
+	if err != nil || len(rawTxHash) != chainhash.MaxHashStringSize {
+		utils.WriteErrorResponse(
+			w, r, http.StatusBadRequest, fmt.Errorf("invalid tx hash: %q", rawTxHash), c.logger)
+
+		return
+	}
+
+	confirmations, err := c.cached(
+		r.Context(), "confirmations/"+chainConfig.ChainID+"/"+txHash.String(), bitcoinConfirmationsCacheDuration,
+		func(ctx context.Context) (any, error) {
+			return fetchBitcoinTxConfirmations(ctx, chainConfig, *txHash)
+		})
+	if err != nil {
+		utils.WriteErrorResponse(
+			w, r, http.StatusInternalServerError, fmt.Errorf("get tx confirmations: %w", err), c.logger)
+
+		return
+	}
+
+	utils.WriteResponse(w, r, http.StatusOK, confirmations, c.logger)
 }
 
 // @Summary Submit a signed bridging transaction to Bitcoin
@@ -244,6 +276,61 @@ func (c *BitcoinControllerImpl) resolveChain(rawChainID string) (*core.BitcoinCh
 	}
 
 	return chainConfig, nil
+}
+
+// cached returns the cached value of the key, or fetches it once for all the requests waiting on it
+func (c *BitcoinControllerImpl) cached(
+	ctx context.Context, key string, duration time.Duration, fetch func(ctx context.Context) (any, error),
+) (any, error) {
+	if c.cache != nil {
+		if value, found := c.cache.Get(key); found {
+			return value, nil
+		}
+	}
+
+	value, err, _ := c.flight.Do(key, func() (any, error) {
+		// shared by every request waiting on this key, so one client going away must not cancel it
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), bitcoinRequestTimeout)
+		defer cancel()
+
+		value, err := fetch(ctx)
+		if err != nil {
+			return nil, err
+		}
+
+		if c.cache != nil {
+			c.cache.SetWithTTL(key, value, 1, duration)
+		}
+
+		return value, nil
+	})
+
+	return value, err
+}
+
+func fetchBitcoinTxConfirmations(
+	ctx context.Context, chainConfig *core.BitcoinChainConfig, txHash chainhash.Hash,
+) (*response.BitcoinTxConfirmationsResponse, error) {
+	txProvider := chainConfig.ChainSpecific.TxProvider
+
+	status, err := txProvider.GetTxStatus(ctx, txHash)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get tx status: %w", err)
+	}
+
+	if status.State != provider.TxStateConfirmed {
+		return &response.BitcoinTxConfirmationsResponse{}, nil
+	}
+
+	tip, err := txProvider.GetTip(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get tip: %w", err)
+	}
+
+	// the servers behind the API can be a block apart, so the tip can be below the block of the tx
+	return &response.BitcoinTxConfirmationsResponse{
+		Confirmations: uint64(max(tip.Height-status.BlockHeight+1, 1)),
+	}, nil
 }
 
 func fetchBitcoinBalance(

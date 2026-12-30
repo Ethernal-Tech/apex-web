@@ -42,6 +42,10 @@ import { applyLayerZeroMessage } from 'src/layerZeroSync/layerZeroSync.helper';
 import { SettingsService } from 'src/settings/settings.service';
 import { AppConfigService } from 'src/appConfig/appConfig.service';
 import { getRealTokenIDFromEntity } from './utils';
+import {
+	getBitcoinTxConfirmations,
+	isWaitingForBitcoinConfirmations,
+} from './bitcoinConfirmations.helper';
 import { MAX_PAGE, MAX_PER_PAGE } from 'src/common/dto';
 
 const EVM_ADDRESS_REGEX = /^0x[0-9a-fA-F]{40}$/;
@@ -64,7 +68,15 @@ export class BridgeTransactionService {
 			throw new NotFoundException();
 		}
 
-		return mapBridgeTransactionToResponse(entity);
+		const response = mapBridgeTransactionToResponse(entity);
+		if (isWaitingForBitcoinConfirmations(entity)) {
+			response.sourceConfirmations = await getBitcoinTxConfirmations(
+				entity.originChain,
+				entity.sourceTxHash,
+			);
+		}
+
+		return response;
 	}
 
 	async getByTxHash(

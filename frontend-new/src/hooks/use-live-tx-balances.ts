@@ -4,9 +4,10 @@ import type { SettingsResponse } from "@/lib/api/settings";
 import {
   convertDfmToDisplay,
   displayDecimals,
+  formatPendingAmount,
   toFixedAmount,
 } from "@/lib/amount";
-import { isEvmChain, isSolanaChain } from "@/lib/chains";
+import { isBitcoinChain, isEvmChain, isSolanaChain } from "@/lib/chains";
 import {
   getCurrencyID,
   getRealTokenIDFromEntity,
@@ -70,12 +71,17 @@ function pickRawAmount(
   return hit?.amount ?? "0";
 }
 
+// web-api asks a node for all users, so not more often than the bridge form does
+const BITCOIN_REFETCH_INTERVAL_MS = 30_000;
+
 export type LiveWalletBalance = {
   chain: string;
   chainLabel: string;
   address: string;
   symbol: string;
   amountDisplay: string | null;
+  /** not in a block yet and not part of amountDisplay (Bitcoin only) */
+  pendingDisplay?: string;
   isLoading: boolean;
   isError: boolean;
 };
@@ -97,6 +103,7 @@ function isConnectedSender(
  * Source + destination balances for a bridging tx status view.
  * Source: connected wallet. Destination: web-api `GET /balance`.
  * Fetches once when the page loads, then again when the tx reaches a final status.
+ * A Bitcoin source is refetched meanwhile: its change is pending until the first block.
  * Only for the connected wallet's own txs - otherwise the wallet would report
  * its balance as "source" on someone else's pending transfer.
  */
@@ -181,9 +188,13 @@ export function useLiveTxBalances(params: {
       if (!state) {
         throw new Error("Failed to load source wallet balance");
       }
-      return state.balance;
+      return state;
     },
     enabled: canFetchSourceWallet,
+    refetchInterval:
+      !isFinal && tx && isBitcoinChain(tx.originChain)
+        ? BITCOIN_REFETCH_INTERVAL_MS
+        : false,
   });
 
   const destinationQuery = useQuery({
@@ -209,8 +220,7 @@ export function useLiveTxBalances(params: {
     if (!tx || !settings || srcTokenID === undefined) return null;
 
     const raw = sourceWalletQuery.data
-      ? (sourceWalletQuery.data[srcTokenID] ??
-        sourceWalletQuery.data[String(srcTokenID)])
+      ? sourceWalletQuery.data.balance[String(srcTokenID)]
       : null;
 
     return {
@@ -225,6 +235,10 @@ export function useLiveTxBalances(params: {
               displayDecimals(tx.originChain),
             )
           : null,
+      pendingDisplay: formatPendingAmount(
+        sourceWalletQuery.data?.pendingAmount,
+        tx.originChain,
+      ),
       isLoading: canFetchSourceWallet && sourceWalletQuery.isLoading,
       isError:
         !canFetchSourceWallet ||

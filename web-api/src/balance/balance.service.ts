@@ -91,14 +91,14 @@ export class BalanceService {
 
 		if (isBitcoinChain(chain)) {
 			ValidateBitcoinAddress(address, isMainnet);
-			const { amount } = await fetchBitcoinAddressBalance(
+			const result = await fetchBitcoinAddressBalance(
 				this.appConfig.cardanoSkylineApiUrl,
 				process.env.CARDANO_API_SKYLINE_API_KEY,
 				chain,
 				address,
 				REQUEST_TIMEOUT_MS,
 			);
-			return { chain, address, amount, tokens: [] };
+			return { chain, address, ...result, tokens: [] };
 		}
 
 		if (isCardanoChain(chain)) {

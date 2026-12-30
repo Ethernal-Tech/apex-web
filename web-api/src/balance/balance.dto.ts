@@ -28,6 +28,12 @@ export class AddressBalanceDto {
 	})
 	amount: string;
 
+	@ApiPropertyOptional({
+		description:
+			'Bitcoin only: satoshis from transactions that are not in a block yet. Not part of `amount`, they can not be bridged yet.',
+	})
+	pendingAmount?: string;
+
 	@ApiProperty({ type: [BalanceTokenDto] })
 	tokens: BalanceTokenDto[];
 }

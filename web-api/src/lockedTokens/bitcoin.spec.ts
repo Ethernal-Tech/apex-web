@@ -96,7 +96,7 @@ describe('Bitcoin amounts', () => {
 		});
 	});
 
-	it('returns the confirmed balance of an address', async () => {
+	it('returns the confirmed and the pending balance of an address', async () => {
 		const service = new BalanceService(appConfig);
 
 		await expect(
@@ -105,6 +105,7 @@ describe('Bitcoin amounts', () => {
 			chain: 'bitcoin',
 			address: ADDRESS,
 			amount: '150000099',
+			pendingAmount: '5',
 			tokens: [],
 		});
 		expect(get).toHaveBeenCalledWith(

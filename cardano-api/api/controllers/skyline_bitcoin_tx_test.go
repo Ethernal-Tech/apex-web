@@ -50,6 +50,7 @@ type testBtcAPI struct {
 	utxos string
 	// answer to /tx/:txid/status, 404 if empty
 	txStatus    string
+	tipHeight   int64
 	broadcastFn func(rawTx string) (int, string)
 }
 
@@ -59,6 +60,10 @@ func (api *testBtcAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_, _ = fmt.Fprintf(w, `{"chainID": "bitcoin", "address": "%s"}`, testBtcBridgeAddr)
 	case strings.HasSuffix(r.URL.Path, "/utxo"):
 		_, _ = io.WriteString(w, api.utxos)
+	case r.URL.Path == "/blocks/tip/hash":
+		_, _ = io.WriteString(w, testBtcUtxoHash)
+	case r.URL.Path == "/blocks/tip/height":
+		_, _ = fmt.Fprint(w, api.tipHeight)
 	case r.URL.Path == "/fee-estimates":
 		_, _ = io.WriteString(w, `{"1": 5, "6": 2, "144": 1}`)
 	case r.URL.Path == "/tx":
@@ -611,6 +616,49 @@ func TestBitcoinGetBalance(t *testing.T) {
 		{common.ChainIDStrBitcoin, ""}, {common.ChainIDStrBitcoin, testBtcEvmAddr},
 	} {
 		status, _ = get(query[0], query[1])
+		require.Equal(t, http.StatusBadRequest, status, query)
+	}
+}
+
+func TestBitcoinGetTxConfirmations(t *testing.T) {
+	inBlock10 := fmt.Sprintf(`{"confirmed": true, "block_height": 10, "block_hash": "%s"}`, testBtcUtxoHash)
+
+	get := func(bt *btcControllerTest, chainID, txHash string) (int, uint64) {
+		status, result, _ := callHandler[response.BitcoinTxConfirmationsResponse](
+			t, bt.bitcoin.getTxConfirmations, fmt.Sprintf("/?chainId=%s&txHash=%s", chainID, txHash), nil)
+
+		return status, result.Confirmations
+	}
+
+	for name, tc := range map[string]struct {
+		txStatus      string
+		tipHeight     int64
+		confirmations uint64
+	}{
+		"unknown tx":                   {tipHeight: 10},
+		"in the mempool":               {txStatus: `{"confirmed": false}`, tipHeight: 10},
+		"in the last block":            {txStatus: inBlock10, tipHeight: 10, confirmations: 1},
+		"five blocks deep":             {txStatus: inBlock10, tipHeight: 15, confirmations: 6},
+		"tip of a server that is late": {txStatus: inBlock10, tipHeight: 9, confirmations: 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			bt := newBtcControllerTest(t)
+			bt.api.txStatus, bt.api.tipHeight = tc.txStatus, tc.tipHeight
+
+			status, confirmations := get(bt, common.ChainIDStrBitcoin, testBtcUtxoHash)
+			require.Equal(t, http.StatusOK, status)
+			require.Equal(t, tc.confirmations, confirmations)
+		})
+	}
+
+	bt := newBtcControllerTest(t)
+
+	for _, query := range [][2]string{
+		{"", testBtcUtxoHash}, {common.ChainIDStrPrime, testBtcUtxoHash},
+		{common.ChainIDStrBitcoin, ""}, {common.ChainIDStrBitcoin, "11"},
+		{common.ChainIDStrBitcoin, strings.Repeat("x", 64)},
+	} {
+		status, _ := get(bt, query[0], query[1])
 		require.Equal(t, http.StatusBadRequest, status, query)
 	}
 }
