@@ -1370,6 +1370,14 @@ function TransferForm({
         ? `Insufficient ${feeTokenLabel}`
         : (amountLimitError ?? null);
 
+  // LayerZero has no predefined fee, so until a quote lands the fee is unknown
+  // (not zero) and a max amount can't be offered.
+  const isLayerZero =
+    bridgingModeInfo.bridgingMode === BridgingModeEnum.LayerZero;
+  const lzFeeUnknown =
+    isLayerZero && BigInt(adjustedBridgeTxFeeDfm || "0") <= BigInt(0);
+  const maxUnavailable = isLayerZero && (fees.loading || lzFeeUnknown);
+
   const formatFeeDfm = (dfm: string | undefined) => {
     if (dfm === undefined) return `— ${feeTokenLabel}`;
     if (BigInt(dfm || "0") <= BigInt(0)) return `0 ${feeTokenLabel}`;
@@ -1420,7 +1428,7 @@ function TransferForm({
   };
 
   const setMax = () => {
-    if (maxSendable <= BigInt(0)) return;
+    if (maxUnavailable || maxSendable <= BigInt(0)) return;
     setAmount(
       toFixedFloor(convertDfmToApex(maxSendable.toString(10), source.id), 6),
     );
@@ -1768,7 +1776,7 @@ function TransferForm({
                   <button
                     type="button"
                     onClick={setMax}
-                    disabled={isProcessing}
+                    disabled={isProcessing || maxUnavailable}
                     className="rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-[oklch(0.85_0.15_235)] transition-colors hover:text-foreground disabled:opacity-50"
                   >
                     Max
@@ -1798,7 +1806,9 @@ function TransferForm({
                         ? "This fee covers the bridge blockchain transaction costs."
                         : `This fee covers the bridge blockchain transaction costs. This fee is set to the predefined minimum. When bridging native tokens, the minimum ${feeTokenLabel} required to hold those tokens on ${source.label} is added.`
                     }
-                    value={formatFeeDfm(adjustedBridgeTxFeeDfm)}
+                    value={formatFeeDfm(
+                      lzFeeUnknown ? undefined : adjustedBridgeTxFeeDfm,
+                    )}
                     loading={fees.loading}
                   />
                   {showOperationFee && (

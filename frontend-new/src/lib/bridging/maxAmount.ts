@@ -101,6 +101,12 @@ export function calculateMaxAmountCurrency(
   return { maxByAllowed: balanceAllowedToUse, maxByBalance };
 }
 
+/**
+ * The LayerZero fee is quoted again for the entered amount and on submit, and it
+ * drifts between quotes. MAX keeps 1% of the fee aside so it still fits.
+ */
+const LZ_FEE_BUFFER_DIVISOR = BigInt(100);
+
 /** LayerZero: currency max = balance − bridge fee − wallet fee. */
 export function calculateLzMaxAmountCurrency(
   totalBalance: Record<string, string>,
@@ -192,7 +198,9 @@ export function resolveBridgeMaxAmounts(
     return {
       maxAmounts,
       currencyMaxAmount: currencyMax,
-      maxSendable: max,
+      maxSendable: isToken
+        ? max
+        : max - BigInt(bridgeTxFeeDfm || "0") / LZ_FEE_BUFFER_DIVISOR,
     };
   }
 

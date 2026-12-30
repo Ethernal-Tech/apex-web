@@ -11,7 +11,10 @@ const REVERTED_RE = /execution reverted/i;
 
 const MAX_DEPTH = 5;
 
-/** Walks the web3 error chain (`cause` / `innerError` / `error`). */
+/**
+ * Walks the web3 error chain (`cause` / `innerError` / `error`). Wallets wrap the
+ * node error as "Internal JSON-RPC error" and keep the reason in `data`.
+ */
 function* errorChain(
   err: unknown,
   depth = 0,
@@ -22,6 +25,8 @@ function* errorChain(
   yield* errorChain(rec.cause, depth + 1);
   yield* errorChain(rec.innerError, depth + 1);
   yield* errorChain(rec.error, depth + 1);
+  yield* errorChain(rec.data, depth + 1);
+  yield* errorChain(rec.originalError, depth + 1);
 }
 
 function matchesMessage(err: unknown, re: RegExp): boolean {
