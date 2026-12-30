@@ -172,7 +172,8 @@ function addToHolder(
  * grouped into the page's three worlds by the chain's category.
  *
  * Zero balances are dropped, and a chain with nothing left is dropped with
- * them - so a world can legitimately come back empty.
+ * them - so a world can legitimately come back empty. The Nexus OFT balance and
+ * the locked bitcoins are the exceptions: they are shown at zero too.
  */
 export function useLockedBreakdown(): LockedBreakdown {
   const { data: settings } = useSettings();
@@ -194,6 +195,8 @@ export function useLockedBreakdown(): LockedBreakdown {
 
     const lockedTotals: Totals = new Map();
     const holderTotals: HolderTotals = new Map();
+    /** `chain:tokenID` of the locked balances shown even at zero. */
+    const keepZeros = new Set<string>();
     for (const [chain, tokenMap] of Object.entries(lockedTokens.chains ?? {})) {
       // Dropped here rather than further down, so an unreported chain reaches
       // neither a card nor a chart nor the per-token summaries.
@@ -206,6 +209,8 @@ export function useLockedBreakdown(): LockedBreakdown {
           if (value === undefined) continue;
           addTo(lockedTotals, chain, Number(tokenID), value);
           addToHolder(holderTotals, chain, address, Number(tokenID), value);
+          // An empty bridging address is still listed, like the Nexus OFT below.
+          if (isBitcoinChain(chain)) keepZeros.add(`${chain}:${tokenID}`);
         }
       }
     }
@@ -218,7 +223,6 @@ export function useLockedBreakdown(): LockedBreakdown {
      * there" is an audit statement, not a missing value.
      */
     const apexTokenID = settings ? getCurrencyID(settings, "prime") : undefined;
-    const keepZeros = new Set<string>();
     if (layerZeroLockedApex !== undefined && apexTokenID !== undefined) {
       addTo(lockedTotals, "nexus", apexTokenID, layerZeroLockedApex);
       keepZeros.add(`nexus:${apexTokenID}`);
@@ -278,7 +282,8 @@ export function useLockedBreakdown(): LockedBreakdown {
      *
      * An address holding nothing is not a holder, so a zero row drops out and an
      * address left with none drops with it - including the EVM native token
-     * wallets the API reports at zero, which the chain cards already omit.
+     * wallets the API reports at zero, which the chain cards already omit. The
+     * Bitcoin bridging addresses stay, so they can be checked before they are funded.
      */
     const toChainAddressRows = (totals: HolderTotals): ChainAddressRows[] =>
       [...totals.entries()]
@@ -289,7 +294,9 @@ export function useLockedBreakdown(): LockedBreakdown {
             .map(([address, perToken]) => ({
               address,
               rows: [...perToken.entries()]
-                .filter(([, amount]) => amount > BigInt(0))
+                .filter(
+                  ([, amount]) => amount > BigInt(0) || isBitcoinChain(chain),
+                )
                 .map(([tokenID, amount]) => ({
                   tokenID,
                   name: getTokenDisplayName(settings, tokenID),

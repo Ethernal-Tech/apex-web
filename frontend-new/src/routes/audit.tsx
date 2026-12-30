@@ -32,10 +32,12 @@ import {
   priceByTokenName,
   tokenPricesQueryOptions,
 } from "@/lib/api/tokenPrice";
+import { useSettings } from "@/hooks/use-settings";
 import { useTokenColor } from "@/hooks/use-token-infos";
 import { useChainColor, useChainMeta } from "@/hooks/use-chain-infos";
 import { formatUsdFull } from "@/lib/usd";
 import { Skeleton, ValueSkeleton } from "@/components/ui/skeleton";
+import { isBitcoinChain } from "@/lib/chains";
 import { explorerAddressUrl } from "@/lib/explorers";
 import logoAsset from "@/assets/skyline-logo-transparent.png";
 import { pageHead } from "@/lib/seo";
@@ -131,9 +133,9 @@ const fmtUsdCompact = (n: number) =>
       : n >= 1_000
         ? `$${(n / 1_000).toFixed(1)}K`
         : `$${n.toFixed(2)}`;
-/** ETH is held in amounts too small for two decimals - 0.00123 would read 0.00. */
+/** ETH and BTC are held in amounts too small for two decimals - 0.00123 would read 0.00. */
 const fmtTok = (n: number, name: string) => {
-  const decimals = /ETH$/.test(name) ? 5 : 2;
+  const decimals = /(ETH|BTC)$/.test(name) ? 5 : 2;
   return n.toLocaleString("en-US", {
     maximumFractionDigits: decimals,
     minimumFractionDigits: decimals,
@@ -291,6 +293,8 @@ function AuditContent() {
     worldKeys,
     isLoading: breakdownLoading,
   } = useLockedBreakdown();
+  const { data: settings } = useSettings();
+  const hasBitcoin = settings?.enabledChains.some(isBitcoinChain);
   const activeWorld = worldKeys.includes(world)
     ? world
     : (worldKeys[0] ?? "utxo");
@@ -430,9 +434,12 @@ function AuditContent() {
             <p className="mt-4 max-w-xl text-base leading-relaxed text-muted-foreground">
               A live, public ledger of everything locked in and moved across the
               Skyline network - spanning{" "}
+              {hasBitcoin
+                ? "Cardano, Apex Fusion, Bitcoin"
+                : "Cardano, Apex Fusion"}
               {worldKeys.includes("svm")
-                ? "Cardano, Apex Fusion, EVM chains and Solana"
-                : "Cardano, Apex Fusion and EVM chains"}
+                ? ", EVM chains and Solana"
+                : " and EVM chains"}
               , verifiable on-chain and updated continuously.
             </p>
           </div>
