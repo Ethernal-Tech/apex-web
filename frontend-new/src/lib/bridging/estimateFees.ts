@@ -25,6 +25,7 @@ import solWalletHandler from "@/lib/wallet/solWallet";
 import {
   ChainEnum,
   CreateTransactionDto,
+  LayerZeroTransferResponseDto,
   TxTypeEnum,
 } from "@/swagger/apexBridgeApiService";
 
@@ -297,32 +298,13 @@ async function estimateSolanaFees(
   };
 }
 
-async function estimateLayerZeroFees(
+async function estimateLayerZeroWalletFee(
   settings: ISettingsState,
   srcChain: ChainEnum,
-  dstChain: ChainEnum,
   senderAddress: string,
-  destinationAddress: string,
-  amountDfm: string,
-  tokenID: number,
-  currencyID: number,
+  lzResponse: LayerZeroTransferResponseDto,
   isEstimate: boolean,
-): Promise<
-  Pick<
-    BridgeFeeEstimate,
-    "userWalletFeeDfm" | "bridgeTxFeeDfm" | "operationFeeDfm"
-  >
-> {
-  const lzResponse = await getLayerZeroTransferResponse(
-    settings,
-    srcChain,
-    dstChain,
-    senderAddress,
-    destinationAddress,
-    amountDfm,
-    tokenID,
-  );
-
+): Promise<bigint> {
   const txType =
     settings.layerZeroChains[srcChain]?.txType || TxTypeEnum.Legacy;
 
@@ -337,17 +319,6 @@ async function estimateLayerZeroFees(
     );
   }
 
-  let bridgeTxFeeDfm = "0";
-  if (tokenID === currencyID) {
-    const lzAmount = BigInt(lzResponse.metadata.properties.amount);
-    const valueBig = BigInt(
-      lzResponse.transactionData.populatedTransaction.value,
-    );
-    bridgeTxFeeDfm = (valueBig - lzAmount).toString(10);
-  } else {
-    bridgeTxFeeDfm = lzResponse.transactionData.populatedTransaction.value;
-  }
-
   const rawBaseTxFee = await estimateEthTxFee(
     {
       ...lzResponse.transactionData.populatedTransaction,
@@ -360,11 +331,75 @@ async function estimateLayerZeroFees(
     ? BigInt(Math.floor(Number(rawBaseTxFee) * 1.5))
     : rawBaseTxFee;
 
-  return {
-    userWalletFeeDfm: (approvalTxFee + baseTxFee).toString(10),
-    bridgeTxFeeDfm,
-    operationFeeDfm: "0",
-  };
+  return approvalTxFee + baseTxFee;
+}
+
+async function estimateLayerZeroFees(
+  settings: ISettingsState,
+  srcChain: ChainEnum,
+  dstChain: ChainEnum,
+  senderAddress: string,
+  destinationAddress: string,
+  amountDfm: string,
+  tokenID: number,
+  currencyID: number,
+  isEstimate: boolean,
+): Promise<
+  Pick<
+    BridgeFeeEstimate,
+    "userWalletFeeDfm" | "walletFeeError" | "bridgeTxFeeDfm" | "operationFeeDfm"
+  >
+> {
+  const lzResponse = await getLayerZeroTransferResponse(
+    settings,
+    srcChain,
+    dstChain,
+    senderAddress,
+    destinationAddress,
+    amountDfm,
+    tokenID,
+  );
+
+  // The tx value is the LayerZero messaging fee, plus the bridged amount when
+  // the source currency itself is bridged.
+  const value = BigInt(lzResponse.transactionData.populatedTransaction.value);
+  const bridgeTxFeeDfm = (
+    tokenID === currencyID
+      ? value - BigInt(lzResponse.metadata.properties.amount)
+      : value
+  ).toString(10);
+
+  // A failed gas estimate must not discard the LayerZero fee: without it the max
+  // amount would be the whole balance.
+  try {
+    const userWalletFee = await estimateLayerZeroWalletFee(
+      settings,
+      srcChain,
+      senderAddress,
+      lzResponse,
+      isEstimate,
+    );
+    return {
+      userWalletFeeDfm: userWalletFee.toString(10),
+      walletFeeError: undefined,
+      bridgeTxFeeDfm,
+      operationFeeDfm: "0",
+    };
+  } catch (e) {
+    console.log("error while calculating layer zero wallet fee", e);
+    if (!isEstimate) {
+      captureException(e, {
+        tags: { component: "estimateFees.ts", action: "estimateLayerZeroFees" },
+      });
+    }
+    return {
+      userWalletFeeDfm: undefined,
+      // the pre-estimate uses a dummy amount, so its error is not the user's
+      walletFeeError: isEstimate ? undefined : formatFeeEstimationError(e),
+      bridgeTxFeeDfm,
+      operationFeeDfm: "0",
+    };
+  }
 }
 
 export type EstimateBridgeFeesParams = {

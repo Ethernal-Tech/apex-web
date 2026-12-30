@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ContractExecutionError, ResponseError } from "web3";
+import { ContractExecutionError, ResponseError, Web3 } from "web3";
 import {
   formatFeeEstimationError,
   isDeterministicEvmError,
@@ -25,6 +25,32 @@ describe("evmErrors", () => {
       "insufficient funds for gas * price + value: have 1 want 2",
     );
     expect(isDeterministicEvmError(err)).toBe(true);
+  });
+
+  it("finds insufficient funds a wallet hides behind an internal error", async () => {
+    // the shape MetaMask rejects with, passed through the real web3 client
+    const web3 = new Web3({
+      request: async () => {
+        throw {
+          code: -32603,
+          message: "Internal JSON-RPC error.",
+          data: {
+            code: -32000,
+            message:
+              "failed with 30000000 gas: insufficient funds for gas * price + value: address 0x0 have 1 want 2",
+          },
+        };
+      },
+    } as never);
+
+    const err = await web3.eth
+      .estimateGas({ to: "0x000000000000000000000000000000000000dEaD" })
+      .catch((e: unknown) => e);
+
+    expect(isDeterministicEvmError(err)).toBe(true);
+    expect(formatFeeEstimationError(err)).toBe(
+      "Insufficient balance to cover the amount and network fee.",
+    );
   });
 
   it("detects contract reverts", () => {
