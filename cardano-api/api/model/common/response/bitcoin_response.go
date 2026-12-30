@@ -56,3 +56,8 @@ type BitcoinAddressBalanceResponse struct {
 	// Balance from transactions that are not confirmed yet, in satoshis
 	PendingAmount string `json:"pendingAmount"`
 } // @name BitcoinAddressBalanceResponse
+
+type BitcoinTxConfirmationsResponse struct {
+	// Number of blocks from the one that holds the transaction to the tip, 0 while it is not in a block
+	Confirmations uint64 `json:"confirmations"`
+} // @name BitcoinTxConfirmationsResponse

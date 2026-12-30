@@ -112,6 +112,13 @@ export class BridgeTransactionDto {
 		description: 'Is in refund phase',
 	})
 	isRefund: boolean;
+
+	@ApiProperty({
+		description:
+			'Number of confirmations of the source transaction. Only for a single transaction from Bitcoin that the bridge has not taken over yet, and only when it is known. It can go down when the chain reorganizes.',
+		required: false,
+	})
+	sourceConfirmations?: number;
 }
 
 export class BridgeTransactionFilterDto extends PaginatedDto {

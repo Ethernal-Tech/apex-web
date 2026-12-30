@@ -22,16 +22,19 @@ export function useWalletBalances({
 }): {
   balances: WalletBalances;
   utxos: SimpleUtxo[] | undefined;
+  pendingAmount: string | undefined;
   loading: boolean;
 } {
   const [balances, setBalances] = useState<WalletBalances>({});
   const [utxos, setUtxos] = useState<SimpleUtxo[] | undefined>(undefined);
+  const [pendingAmount, setPendingAmount] = useState<string | undefined>();
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
     if (!account || !srcChain || !dstChain || !settings) {
       setBalances({});
       setUtxos(undefined);
+      setPendingAmount(undefined);
       setLoading(false);
       return;
     }
@@ -39,6 +42,7 @@ export function useWalletBalances({
     // balances of the previous account/direction must not stay visible meanwhile
     setBalances({});
     setUtxos(undefined);
+    setPendingAmount(undefined);
 
     let cancelled = false;
     let inFlight = false;
@@ -55,6 +59,7 @@ export function useWalletBalances({
         if (!cancelled && next) {
           setBalances(next.balance);
           setUtxos(next.utxos);
+          setPendingAmount(next.pendingAmount);
         }
       } finally {
         inFlight = false;
@@ -75,5 +80,5 @@ export function useWalletBalances({
     };
   }, [account, srcChain, dstChain, settings]);
 
-  return { balances, utxos, loading };
+  return { balances, utxos, pendingAmount, loading };
 }

@@ -18,6 +18,8 @@ export type WalletBalances = Record<string, string>;
 export type WalletBalanceState = {
   balance: WalletBalances;
   utxos?: SimpleUtxo[];
+  /** Bitcoin only: satoshis that can't be bridged until their tx is in a block */
+  pendingAmount?: string;
 };
 
 const WALLET_UPDATE_BALANCE_INTERVAL = 5000;
@@ -100,19 +102,22 @@ async function fetchBitcoinWalletBalances(
   srcChain: string,
   dirTokens: number[],
   currencyID: number | undefined,
-): Promise<WalletBalances> {
+): Promise<WalletBalanceState> {
   const data = await fetchAddressBalance({
     chain: srcChain,
     address: btcWalletHandler.getAddress(),
   });
 
-  return mapApiBalanceToWalletBalances(
-    settings,
-    srcChain,
-    dirTokens,
-    currencyID,
-    data,
-  );
+  return {
+    balance: mapApiBalanceToWalletBalances(
+      settings,
+      srcChain,
+      dirTokens,
+      currencyID,
+      data,
+    ),
+    pendingAmount: data.pendingAmount,
+  };
 }
 
 async function fetchEvmBalancesFromWallet(
@@ -340,14 +345,12 @@ export async function fetchWalletBalances(
   }
 
   if (isBitcoinChain(srcChain)) {
-    return {
-      balance: await fetchBitcoinWalletBalances(
-        settings,
-        srcChain,
-        dirTokens,
-        currencyID,
-      ),
-    };
+    return fetchBitcoinWalletBalances(
+      settings,
+      srcChain,
+      dirTokens,
+      currencyID,
+    );
   }
 
   const utxoRetrieverType = getUtxoRetrieverType(srcChain);

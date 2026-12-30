@@ -10,6 +10,8 @@ export type AddressBalanceResponse = {
   chain: string;
   address: string;
   amount: string;
+  /** Bitcoin only: not in a block yet and not part of `amount` */
+  pendingAmount?: string;
   tokens: BalanceToken[];
 };
 
